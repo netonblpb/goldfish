@@ -91,91 +91,24 @@ function loadSprites() {
 }
 
 // ============ УРОВНИ ============
-const LEVELS = [
-  {
-    ascii: `##########
-#        #
-#   *    #
-#   @    #
-#        #
-##########`,
-    enemies: [],
-    goal: 1,
-  },
-  {
-    ascii: `##########
-#        #
-# # O#####
-# #  @####
-# #   ~*##
-# #   ~*##
-# #   ~*##
-# #   ~*##
-# #   ~x##
-##########`,
-    enemies: [
-      { x: 1, y: 8, kind: 'claw', clawSide: 'left', dir: 'up' },
-    ],
-    goal: 4,
-  },
-  {
-    ascii: `##########
-#      @ #
-#  O   * #
-#    X   #
-#   x X  #
-#      X #
-#  P    X#
-##########`,
-    enemies: [
-      { x: 2, y: 6, kind: 'patrol', dir: 'right' },
-    ],
-    goal: 1,
-  },
-  {
-    ascii: `##########
-#        #
-#  @ O   #
-#        #
-#   D    #
-#        #
-#   *    #
-##########`,
-    enemies: [],
-    buttons: [
-      { x: 4, y: 2, doorId: 1 },
-    ],
-    doors: [
-      { x: 4, y: 4, doorId: 1, open: true },
-    ],
-    goal: 1,
-  },
-{
-  ascii: `############
-#........#*#
-#........#.#
-#..@.O...#.#
-#........#.#
-#........#.#
-#........#.#
-#........X.#
-#..........#
-############`,
-  enemies: [
-    { x: 1, y: 7, kind: 'patrol', dir: 'right' },
-  ],
-  buttons: [
-    { x: 6, y: 3, doorId: 1 },
-  ],
-  doors: [
-    { x: 10, y: 6, doorId: 1, open: false },
-  ],
-  goal: 1,
+let LEVELS = [];
+let levelIndex = 0;
+
+async function loadLevels() {
+  try {
+    const response = await fetch('./levels/index.json');
+    const list = await response.json();
+    LEVELS = await Promise.all(list.map(async (file) => {
+      const resp = await fetch(`./levels/${file}`);
+      return await resp.json();
+    }));
+  } catch (e) {
+    console.error('Не удалось загрузить уровни:', e);
+    // Fallback: пустой массив, игра не запустится
+  }
 }
-];
 
 // ============ СОСТОЯНИЕ ============
-let levelIndex = 0;
 let world;
 let state = 'playing';
 let canvas, ctx;
@@ -276,6 +209,11 @@ function parseLevel(levelDef) {
 }
 
 function loadLevel(i) {
+  if (LEVELS.length === 0) {
+    console.warn('Уровни ещё не загружены');
+    return;
+  }
+  levelIndex = ((i % LEVELS.length) + LEVELS.length) % LEVELS.length;
   levelIndex = ((i % LEVELS.length) + LEVELS.length) % LEVELS.length;
   const def = LEVELS[levelIndex];
   world = parseLevel(def);
@@ -830,11 +768,12 @@ function nextLevel()    { loadLevel(levelIndex + 1); }
 function prevLevel()    { loadLevel(levelIndex - 1); }
 
 // ============ СТАРТ ============
-window.addEventListener('load', () => {
+window.addEventListener('load', async () => {
   canvas = document.getElementById('cv');
   ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
   loadSprites();
+  await loadLevels();
   loadLevel(levelIndex);
   requestAnimationFrame(loop);
 });

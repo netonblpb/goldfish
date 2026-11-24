@@ -1,0 +1,12 @@
+{
+  "id": 4,
+  "ascii": "##########\n#        #\n#  @ O   #\n#        #\n#   D    #\n#        #\n#   *    #\n##########",
+  "enemies": [],
+  "buttons": [
+    { "x": 4, "y": 2, "doorId": 1 }
+  ],
+  "doors": [
+    { "x": 4, "y": 4, "doorId": 1, "open": true }
+  ],
+  "goal": 1
+}

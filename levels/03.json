@@ -1,0 +1,10 @@
+{
+  "id": 3,
+  "ascii": "##########\n#      @ #\n#  O   * #\n#    X   #\n#   x X  #\n#      X #\n#  P    X#\n##########",
+  "enemies": [
+    { "x": 2, "y": 6, "kind": "patrol", "dir": "right" }
+  ],
+  "buttons": [],
+  "doors": [],
+  "goal": 1
+}

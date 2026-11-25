@@ -14,10 +14,10 @@
 <body>
 <canvas id="cv"></canvas>
 <div id="hud">
-  <button onclick="prevLevel()">◀ Уровень</button>
+  <button onclick="prevLevel()" tabindex="-1">◀ Уровень</button>
   <span id="info"></span>
-  <button onclick="nextLevel()">Уровень ▶</button>
-  <button onclick="restartLevel()">Рестарт (R)</button>
+  <button onclick="nextLevel()" tabindex="-1">Уровень ▶</button>
+  <button onclick="restartLevel()" tabindex="-1">Рестарт (R)</button>
 </div>
 <script>
 // ============ КОНСТАНТЫ ============
@@ -168,7 +168,9 @@ function startTutorial() {
 }
 
 function loadTutorialLevel(idx) {
+  levelIndex = 0; // <--- ДОБАВИТЬ ЭТУ СТРОКУ
   if (idx < 0 || idx >= TUTORIAL_LEVELS.length) {
+    tutorialIndex = -1;
     state = 'menu'; // Если индекс вышел за пределы — в меню
     return;
   }
@@ -209,6 +211,8 @@ let animTime = 0;
 let winTimer = 0;
 const keys = {};
 let lastDirKey = null;
+//let levelIndex = 0;       // <-- Важно: сразу задаем 0
+//let tutorialIndex = -1;   // <-- Важно: сразу задаем -1 (значит "не в обучении")
 
 // ============ УГЛЫ ============
 const FACING_DIR = {right:1, down:2, left:3, up:0};
@@ -301,6 +305,10 @@ function parseLevel(levelDef) {
 }
 
 function loadLevel(i) {
+  console.log('>>> ЗАГРУЗКА УРОВНЯ:', i, '| levelIndex:', levelIndex, '| tutorialIndex:', tutorialIndex);
+  tutorialIndex = -1; // Как только загрузился JSON-уровень, обучение считается пройденным/заброшенным
+  if (i === 0) levelIndex = 0;
+
   if (LEVELS.length === 0) {
     console.warn('Уровни ещё не загружены');
     return;
@@ -328,30 +336,45 @@ function loadLevel(i) {
   updateButtonsAndDoors();
   resizeCanvas();
   render();
+  console.trace('Стек вызовов loadLevel');
 }
 
 function nextLevel() {
-  // Если мы в обучении — обрабатываем отдельно (если вдруг вызовут)
+  // Если мы в обучении
   if (tutorialIndex >= 0 && tutorialIndex < TUTORIAL_LEVELS.length) {
     loadTutorialLevel(tutorialIndex + 1);
     return;
   }
 
-  // Для основной игры: переходим только если есть следующий уровень
-  if (levelIndex < LEVELS.length - 1) {
-    loadLevel(levelIndex + 1);
-  }
-  // Иначе — ничего не происходит
-}
-
-function prevLevel() {
-  // Если мы случайно попали сюда из обучения, лучше выйти в меню
-  if (tutorialIndex >= 0) {
-    state = 'menu';
+  // Если мы в меню, начинаем игру с первого уровня
+  if (state === 'menu') {
+    levelIndex = 0;
+    state = 'playing';
+    loadLevel(0);
     return;
   }
 
-  // Для основной игры: просто переходим назад, если это не первый уровень
+  // Для основной игры
+  if (levelIndex < LEVELS.length - 1) {
+    loadLevel(levelIndex + 1);
+  }
+}
+
+function prevLevel() {
+  // Если мы в обучении
+  if (tutorialIndex >= 0 && tutorialIndex < TUTORIAL_LEVELS.length) {
+    if (tutorialIndex > 0) loadTutorialLevel(tutorialIndex - 1);
+    else state = 'menu';
+    return;
+  }
+
+  // Если мы в меню, ничего не делаем или начинаем игру
+  if (state === 'menu') {
+    // Можно оставить пустым или тоже начать игру
+    return;
+  }
+
+  // Для основной игры
   if (levelIndex > 0) {
     loadLevel(levelIndex - 1);
   }
@@ -968,10 +991,13 @@ document.addEventListener('keydown', ev => {
   // 1. Управление меню
   if (state === 'menu') {
     if (ev.key === 'Enter') {
-      tutorialIndex = -1; // Гарантированно выходим из режима обучения
-      levelIndex = 0;     // Начинаем основные уровни с первого (или убери эту строку, если хочешь продолжать с последнего)
+      ev.preventDefault(); // Запрещаем стандартное действие (клик по кнопке)
+      ev.stopPropagation();
+      // Сбрасываем всё перед стартом новой игры
+      tutorialIndex = -1;
+      levelIndex = 0;     // Гарантированно начинаем с самого первого уровня JSON
       state = 'playing';
-      loadLevel(levelIndex);
+      loadLevel(0);
       return;
     }
     if (ev.key === 't' || ev.key === 'T' || ev.key === 'е' || ev.key === 'Е') {
@@ -1049,18 +1075,40 @@ window.addEventListener('load', async () => {
   ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
 
+  // 1. Сначала рисуем фон, чтобы не было черного экрана
+  canvas.width = 640;
+  canvas.height = 480;
+  ctx.fillStyle = '#1b2430';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // 2. Загружаем спрайты и уровни
   loadSprites();
   await loadLevels();
 
-  // Загружаем уровень штатным способом
-  loadLevel(0);
-
-  // Сразу возвращаем состояние в меню
+  // 3. Инициализируем переменные состояния
+  levelIndex = 0;
+  tutorialIndex = -1;
   state = 'menu';
 
-  // Теперь world точно существует, ресайзим канвас
-  resizeCanvas();
+  // 4. Если уровни загрузились, подготавливаем первый уровень "в фоне"
+  if (LEVELS.length > 0) {
+    const def = LEVELS[0];
+    world = parseLevel(def);
+    world.goal = Math.min(def.goal ?? world.totalJelly, world.totalJelly);
 
+    // Настраиваем визуал, но НЕ меняем state на 'playing'
+    initVisual(world.player);
+    initAngle(world.player, world.player.dir ?? 0, FISH_SPRITE_FACING);
+    for (const e of world.enemies) {
+      initVisual(e);
+      initAngle(e, e.dir, e.kind === 'patrol' ? CRAB_PATROL_FACING : CRAB_SPRITE_FACING);
+      e.moveT = 1;
+    }
+    for (const s of world.stones) initVisual(s);
+    updateButtonsAndDoors();
+  }
+
+  resizeCanvas();
   requestAnimationFrame(loop);
 });
 </script>

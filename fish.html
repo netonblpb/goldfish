@@ -168,10 +168,10 @@ function startTutorial() {
 }
 
 function loadTutorialLevel(idx) {
-  levelIndex = 0; // <--- ДОБАВИТЬ ЭТУ СТРОКУ
+  levelIndex = 0; // Сброс основного индекса во время обучения
   if (idx < 0 || idx >= TUTORIAL_LEVELS.length) {
     tutorialIndex = -1;
-    state = 'menu'; // Если индекс вышел за пределы — в меню
+    state = 'menu';
     return;
   }
   tutorialIndex = idx;
@@ -211,8 +211,6 @@ let animTime = 0;
 let winTimer = 0;
 const keys = {};
 let lastDirKey = null;
-//let levelIndex = 0;       // <-- Важно: сразу задаем 0
-//let tutorialIndex = -1;   // <-- Важно: сразу задаем -1 (значит "не в обучении")
 
 // ============ УГЛЫ ============
 const FACING_DIR = {right:1, down:2, left:3, up:0};
@@ -305,8 +303,7 @@ function parseLevel(levelDef) {
 }
 
 function loadLevel(i) {
-  console.log('>>> ЗАГРУЗКА УРОВНЯ:', i, '| levelIndex:', levelIndex, '| tutorialIndex:', tutorialIndex);
-  tutorialIndex = -1; // Как только загрузился JSON-уровень, обучение считается пройденным/заброшенным
+  tutorialIndex = -1; // Выход из режима обучения
   if (i === 0) levelIndex = 0;
 
   if (LEVELS.length === 0) {
@@ -336,17 +333,14 @@ function loadLevel(i) {
   updateButtonsAndDoors();
   resizeCanvas();
   render();
-  console.trace('Стек вызовов loadLevel');
 }
 
 function nextLevel() {
-  // Если мы в обучении
   if (tutorialIndex >= 0 && tutorialIndex < TUTORIAL_LEVELS.length) {
     loadTutorialLevel(tutorialIndex + 1);
     return;
   }
 
-  // Если мы в меню, начинаем игру с первого уровня
   if (state === 'menu') {
     levelIndex = 0;
     state = 'playing';
@@ -354,39 +348,33 @@ function nextLevel() {
     return;
   }
 
-  // Для основной игры
-  if (levelIndex < LEVELS.length - 1) {
-    loadLevel(levelIndex + 1);
+  // Если это был последний уровень
+  if (levelIndex >= LEVELS.length - 1) {
+    state = 'finished'; // Новое состояние
+    return;
   }
+
+  loadLevel(levelIndex + 1);
 }
 
 function prevLevel() {
-  // Если мы в обучении
   if (tutorialIndex >= 0 && tutorialIndex < TUTORIAL_LEVELS.length) {
     if (tutorialIndex > 0) loadTutorialLevel(tutorialIndex - 1);
     else state = 'menu';
     return;
   }
 
-  // Если мы в меню, ничего не делаем или начинаем игру
-  if (state === 'menu') {
-    // Можно оставить пустым или тоже начать игру
-    return;
-  }
+  if (state === 'menu') return;
 
-  // Для основной игры
   if (levelIndex > 0) {
     loadLevel(levelIndex - 1);
   }
 }
 
 function restartLevel() {
-  // Если мы в режиме обучения (даже если умерли)
   if (tutorialIndex >= 0 && tutorialIndex < TUTORIAL_LEVELS.length) {
     loadTutorialLevel(tutorialIndex);
-  }
-  // Иначе это обычная игра
-  else {
+  } else {
     loadLevel(levelIndex);
   }
 }
@@ -412,9 +400,7 @@ function updateButtonsAndDoors() {
   }
 }
 
-function doorAt(x, y) {
-  return world.doors.find(d => d.x === x && d.y === y);
-}
+function doorAt(x, y) { return world.doors.find(d => d.x === x && d.y === y); }
 function isClosedDoorAt(x, y) {
   const d = doorAt(x, y);
   return d && !d.open;
@@ -479,7 +465,6 @@ function canStillReachGoal() {
 
 // ============ ИГРОК ============
 function tryMovePlayer(dx, dy) {
-  // Разрешаем движение и в игре, и в обучении
   if (state !== 'playing' && state !== 'tutorial') return false;
 
   const p = world.player;
@@ -512,7 +497,6 @@ function tryMovePlayer(dx, dy) {
     world.collected++;
     if (world.collected >= world.goal) {
       state = 'won';
-      // Если это обучение, ставим большой таймер или 0, чтобы игрок успел прочитать подсказку
       winTimer = state === 'tutorial' ? 999 : AUTO_NEXT_DELAY;
       return true;
     }
@@ -520,10 +504,11 @@ function tryMovePlayer(dx, dy) {
   if (!canStillReachGoal()) { state = 'lost_goal'; return true; }
 
   updateButtonsAndDoors();
+
   // Авто-победа в обучении, если медузы не нужны
   if (state === 'tutorial' && world.goal === 0) {
     state = 'won';
-    winTimer = 2.0; // Даем 2 секунды прочитать подсказку
+    winTimer = 2.0;
   }
   return true;
 }
@@ -648,7 +633,7 @@ function readHeldDirection() {
 function lerp(a, b, t) { return a + (b - a) * t; }
 
 function updateVisuals(dt) {
-  if (state === 'menu') return;
+  if (state === 'menu' || state === 'finished') return; // Блокируем обновления в меню и финале
   animTime += dt;
 
   if (state === 'won' && winTimer > 0) {
@@ -673,7 +658,6 @@ function updateVisuals(dt) {
   }
   updateAngle(p, dt);
 
-  // Разрешаем движение игрока в режиме обучения
   if (p.moveT >= 1 && p.angleT >= 1 && (state === 'playing' || state === 'tutorial')) {
     const dir = readHeldDirection();
     if (dir) tryMovePlayer(dir[0], dir[1]);
@@ -707,7 +691,6 @@ function updateVisuals(dt) {
       }
     }
     updateAngle(e, dt);
-    // Разрешаем движение врагов и в обучении
     if (e.moveT >= 1 && e.angleT >= 1 && (state === 'playing' || state === 'tutorial')) stepEnemy(e);
   }
 
@@ -733,20 +716,15 @@ function loop(t) {
 // ============ РЕНДЕР ============
 function resizeCanvas() {
   if (!world) return;
-
-  // Рассчитываем размер по уровню
   let w = world.w * TILE;
   let h = world.h * TILE;
-
-  // Минимальные размеры для красивого отображения меню и HUD
   const MIN_W = 640;
   const MIN_H = 480;
-
   canvas.width = Math.max(w, MIN_W);
   canvas.height = Math.max(h, MIN_H);
-
   ctx.imageSmoothingEnabled = false;
 }
+
 function drawAgent(px, py, radius, color) {
   ctx.fillStyle = color;
   ctx.beginPath(); ctx.arc(px, py, radius, 0, Math.PI*2); ctx.fill();
@@ -837,18 +815,16 @@ function drawExplosion(fx) {
 function render() {
   if (!world) return;
 
-  // 1. Очищаем весь экран темным цветом
   ctx.fillStyle = '#1b2430';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // 2. Вычисляем смещение для центрирования уровня
   const offsetX = (canvas.width - world.w * TILE) / 2;
   const offsetY = (canvas.height - world.h * TILE) / 2;
 
   ctx.save();
   ctx.translate(offsetX, offsetY);
 
-  // --- НАЧАЛО ОТРИСОВКИ УРОВНЯ (со смещением) ---
+  // --- ОТРИСОВКА УРОВНЯ ---
   ctx.fillStyle = COLOR_FLOOR;
   ctx.fillRect(0, 0, world.w * TILE, world.h * TILE);
 
@@ -896,12 +872,9 @@ function render() {
   }
 
   for (const fx of world.effects) drawExplosion(fx);
-  // --- КОНЕЦ ОТРИСОВКИ УРОВНЯ ---
+  ctx.restore();
 
-  ctx.restore(); // Возвращаем координаты в (0,0) левого верхнего угла
-
-  // --- ОТРИСОВКА ИНТЕРФЕЙСА И МЕНЮ (без смещения) ---
-
+  // --- ИНТЕРФЕЙС И МЕНЮ ---
   if (state === 'menu') {
     ctx.fillStyle = 'rgba(10, 15, 20, 0.92)';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -951,22 +924,38 @@ function render() {
     ctx.fillStyle = '#789';
     ctx.fillText('Стрелки/WASD — движение | R — рестарт | M — меню', canvas.width/2, canvas.height - 20);
   }
-  else if (state !== 'playing' && state !== 'tutorial') {
-    // Окна победы/поражения тоже рисуем без смещения, по центру всего экрана
+   else if (state !== 'playing' && state !== 'tutorial') {
     ctx.fillStyle = 'rgba(0,0,0,0.65)';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
-    ctx.font = 'bold 28px monospace';
-    let title = '';
-    if (state === 'dead')      title = 'Вы погибли';
-    if (state === 'won')       title = 'Победа!';
-    if (state === 'lost_goal') title = 'Не хватает медуз!';
-    ctx.fillText(title, canvas.width/2, canvas.height/2 - 20);
-    ctx.font = '16px monospace';
-    const hint = state === 'won'
-      ? `следующий уровень через ${Math.max(0, winTimer).toFixed(1)} с (или ])`
-      : 'R — рестарт, [ / ] — уровень, M — меню';
-    ctx.fillText(hint, canvas.width/2, canvas.height/2 + 16);
+
+    if (state === 'finished') {
+      // Экран полного прохождения
+      ctx.font = 'bold 32px monospace';
+      ctx.fillText('ПОЗДРАВЛЯЕМ!', canvas.width/2, canvas.height/2 - 40);
+
+      ctx.font = '20px monospace';
+      ctx.fillText('Вы прошли все уровни!', canvas.width/2, canvas.height/2);
+
+      ctx.font = '16px monospace';
+      ctx.fillStyle = '#4fd1ff';
+      ctx.fillText('Нажмите M для возврата в меню', canvas.width/2, canvas.height/2 + 40);
+    }
+    else {
+      // Обычные экраны смерти/победы на уровне
+      ctx.font = 'bold 28px monospace';
+      let title = '';
+      if (state === 'dead')      title = 'Вы погибли';
+      if (state === 'won')       title = 'Победа!';
+      if (state === 'lost_goal') title = 'Не хватает медуз!';
+      ctx.fillText(title, canvas.width/2, canvas.height/2 - 20);
+
+      ctx.font = '16px monospace';
+      const hint = state === 'won'
+        ? `следующий уровень через ${Math.max(0, winTimer).toFixed(1)} с (или ])`
+        : 'R — рестарт, [ / ] — уровень, M — меню';
+      ctx.fillText(hint, canvas.width/2, canvas.height/2 + 16);
+    }
   }
 
   // Статус-бар (HUD)
@@ -988,14 +977,12 @@ const DIRMAP = {
   'ц':[0,-1], 'ы':[0,1], 'ф':[-1,0], 'в':[1,0],
 };
 document.addEventListener('keydown', ev => {
-  // 1. Управление меню
   if (state === 'menu') {
     if (ev.key === 'Enter') {
-      ev.preventDefault(); // Запрещаем стандартное действие (клик по кнопке)
+      ev.preventDefault();
       ev.stopPropagation();
-      // Сбрасываем всё перед стартом новой игры
       tutorialIndex = -1;
-      levelIndex = 0;     // Гарантированно начинаем с самого первого уровня JSON
+      levelIndex = 0;
       state = 'playing';
       loadLevel(0);
       return;
@@ -1007,13 +994,11 @@ document.addEventListener('keydown', ev => {
     return;
   }
 
-  // 2. Возврат в меню из игры/туториала
   if (ev.key === 'm' || ev.key === 'M' || ev.key === 'ь' || ev.key === 'Ь') {
     state = 'menu';
     return;
   }
 
-  // 3. Рестарт и переключение уровней
   if (ev.key === 'r' || ev.key === 'R' || ev.key === 'к' || ev.key === 'К') {
     if (state === 'tutorial') loadTutorialLevel(tutorialIndex);
     else restartLevel();
@@ -1021,39 +1006,25 @@ document.addEventListener('keydown', ev => {
   }
 
   if (ev.key === ']' || ev.key === 'ъ' || ev.key === 'Ъ') {
-    // Если мы в обучении
     if (tutorialIndex >= 0 && tutorialIndex < TUTORIAL_LEVELS.length) {
-      // Если это последний шаг обучения — выходим в меню
-      if (tutorialIndex === TUTORIAL_LEVELS.length - 1) {
-        state = 'menu';
-      } else {
-        loadTutorialLevel(tutorialIndex + 1);
-      }
+      if (tutorialIndex === TUTORIAL_LEVELS.length - 1) state = 'menu';
+      else loadTutorialLevel(tutorialIndex + 1);
     } else {
-      // Иначе работаем с основными уровнями
       nextLevel();
     }
     return;
   }
 
   if (ev.key === '[' || ev.key === 'х' || ev.key === 'Х') {
-    // Если мы в обучении
     if (tutorialIndex >= 0 && tutorialIndex < TUTORIAL_LEVELS.length) {
-      // Не даем уйти в минус. Если это первый шаг, остаемся на нем или переходим в меню
-      if (tutorialIndex > 0) {
-        loadTutorialLevel(tutorialIndex - 1);
-      } else {
-        // Опционально: можно возвращать в меню, если жмут "назад" на самом первом шаге
-        state = 'menu';
-      }
+      if (tutorialIndex > 0) loadTutorialLevel(tutorialIndex - 1);
+      else state = 'menu';
     } else {
-      // Иначе работаем с основными уровнями
       prevLevel();
     }
     return;
   }
 
-  // 4. Движение (разрешаем и в игре, и в туториале)
   if (state === 'playing' || state === 'tutorial') {
     if (DIRMAP[ev.key]) {
       ev.preventDefault();
@@ -1075,28 +1046,22 @@ window.addEventListener('load', async () => {
   ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
 
-  // 1. Сначала рисуем фон, чтобы не было черного экрана
   canvas.width = 640;
   canvas.height = 480;
   ctx.fillStyle = '#1b2430';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // 2. Загружаем спрайты и уровни
   loadSprites();
   await loadLevels();
 
-  // 3. Инициализируем переменные состояния
   levelIndex = 0;
   tutorialIndex = -1;
   state = 'menu';
 
-  // 4. Если уровни загрузились, подготавливаем первый уровень "в фоне"
   if (LEVELS.length > 0) {
     const def = LEVELS[0];
     world = parseLevel(def);
     world.goal = Math.min(def.goal ?? world.totalJelly, world.totalJelly);
-
-    // Настраиваем визуал, но НЕ меняем state на 'playing'
     initVisual(world.player);
     initAngle(world.player, world.player.dir ?? 0, FISH_SPRITE_FACING);
     for (const e of world.enemies) {

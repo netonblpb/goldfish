@@ -168,8 +168,8 @@ function startTutorial() {
 }
 
 function loadTutorialLevel(idx) {
-  if (idx >= TUTORIAL_LEVELS.length) {
-    state = 'menu';
+  if (idx < 0 || idx >= TUTORIAL_LEVELS.length) {
+    state = 'menu'; // Если индекс вышел за пределы — в меню
     return;
   }
   tutorialIndex = idx;
@@ -331,22 +331,39 @@ function loadLevel(i) {
 }
 
 function nextLevel() {
-  // Если мы только что были в обучении (или таймер был установлен там)
-  if (tutorialIndex >= 0 && tutorialIndex < TUTORIAL_LEVELS.length - 1) {
-     loadTutorialLevel(tutorialIndex + 1);
-  } else {
-     loadLevel(levelIndex + 1);
+  // Если мы в обучении — обрабатываем отдельно (если вдруг вызовут)
+  if (tutorialIndex >= 0 && tutorialIndex < TUTORIAL_LEVELS.length) {
+    loadTutorialLevel(tutorialIndex + 1);
+    return;
   }
+
+  // Для основной игры: переходим только если есть следующий уровень
+  if (levelIndex < LEVELS.length - 1) {
+    loadLevel(levelIndex + 1);
+  }
+  // Иначе — ничего не происходит
 }
 
 function prevLevel() {
-  loadLevel(levelIndex - 1);
+  // Если мы случайно попали сюда из обучения, лучше выйти в меню
+  if (tutorialIndex >= 0) {
+    state = 'menu';
+    return;
+  }
+
+  // Для основной игры: просто переходим назад, если это не первый уровень
+  if (levelIndex > 0) {
+    loadLevel(levelIndex - 1);
+  }
 }
 
 function restartLevel() {
-  if (state === 'tutorial') {
+  // Если мы в режиме обучения (даже если умерли)
+  if (tutorialIndex >= 0 && tutorialIndex < TUTORIAL_LEVELS.length) {
     loadTutorialLevel(tutorialIndex);
-  } else {
+  }
+  // Иначе это обычная игра
+  else {
     loadLevel(levelIndex);
   }
 }
@@ -693,8 +710,18 @@ function loop(t) {
 // ============ РЕНДЕР ============
 function resizeCanvas() {
   if (!world) return;
-  canvas.width  = world.w * TILE;
-  canvas.height = world.h * TILE;
+
+  // Рассчитываем размер по уровню
+  let w = world.w * TILE;
+  let h = world.h * TILE;
+
+  // Минимальные размеры для красивого отображения меню и HUD
+  const MIN_W = 640;
+  const MIN_H = 480;
+
+  canvas.width = Math.max(w, MIN_W);
+  canvas.height = Math.max(h, MIN_H);
+
   ctx.imageSmoothingEnabled = false;
 }
 function drawAgent(px, py, radius, color) {
@@ -786,8 +813,21 @@ function drawExplosion(fx) {
 
 function render() {
   if (!world) return;
-  ctx.fillStyle = COLOR_FLOOR;
+
+  // 1. Очищаем весь экран темным цветом
+  ctx.fillStyle = '#1b2430';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // 2. Вычисляем смещение для центрирования уровня
+  const offsetX = (canvas.width - world.w * TILE) / 2;
+  const offsetY = (canvas.height - world.h * TILE) / 2;
+
+  ctx.save();
+  ctx.translate(offsetX, offsetY);
+
+  // --- НАЧАЛО ОТРИСОВКИ УРОВНЯ (со смещением) ---
+  ctx.fillStyle = COLOR_FLOOR;
+  ctx.fillRect(0, 0, world.w * TILE, world.h * TILE);
 
   for (let y = 0; y < world.h; y++) {
     for (let x = 0; x < world.w; x++) {
@@ -798,10 +838,7 @@ function render() {
     }
   }
 
-  for (const b of world.buttons) {
-    drawSprite('button', b.x, b.y, 0, COLOR_BTN, TILE*0.3);
-  }
-
+  for (const b of world.buttons) drawSprite('button', b.x, b.y, 0, COLOR_BTN, TILE*0.3);
   for (const d of world.doors) {
     let spr, color;
     if (d.broken)      { spr = 'doorBroken'; color = COLOR_DOOR_OP; }
@@ -812,11 +849,8 @@ function render() {
   }
 
   for (const m of world.mines) {
-    if (m.radius === 1) {
-      drawSprite(pickBigBombSprite(), m.x, m.y, 0, COLOR_MINE, TILE*0.4);
-    } else {
-      drawSprite('bomb', m.x, m.y, 0, COLOR_MINE, TILE*0.3);
-    }
+    if (m.radius === 1) drawSprite(pickBigBombSprite(), m.x, m.y, 0, COLOR_MINE, TILE*0.4);
+    else drawSprite('bomb', m.x, m.y, 0, COLOR_MINE, TILE*0.3);
   }
 
   for (const s of world.stones) {
@@ -839,37 +873,63 @@ function render() {
   }
 
   for (const fx of world.effects) drawExplosion(fx);
+  // --- КОНЕЦ ОТРИСОВКИ УРОВНЯ ---
 
-  // Оверлеи
+  ctx.restore(); // Возвращаем координаты в (0,0) левого верхнего угла
+
+  // --- ОТРИСОВКА ИНТЕРФЕЙСА И МЕНЮ (без смещения) ---
+
   if (state === 'menu') {
-    ctx.fillStyle = 'rgba(0,0,0,0.85)';
+    ctx.fillStyle = 'rgba(10, 15, 20, 0.92)';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    ctx.fillStyle = '#4fd1ff';
+    const menuW = 400;
+    const menuH = 300;
+    const mx = (canvas.width - menuW) / 2;
+    const my = (canvas.height - menuH) / 2;
+
+    ctx.strokeStyle = '#4fd1ff';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(mx, my, menuW, menuH);
+
+    ctx.fillStyle = '#1b2430';
+    ctx.fillRect(mx + 2, my + 2, menuW - 4, menuH - 4);
+
     ctx.textAlign = 'center';
-    ctx.font = 'bold 36px monospace';
-    ctx.fillText('РЫБКА И КРАБ', canvas.width/2, canvas.height/2 - 60);
+    ctx.fillStyle = '#4fd1ff';
+    ctx.font = 'bold 32px monospace';
+    ctx.fillText('РЫБКА И КРАБ', canvas.width/2, my + 60);
 
     ctx.fillStyle = '#dde';
-    ctx.font = '18px monospace';
-    ctx.fillText('Головоломка в стиле Boulder Dash', canvas.width/2, canvas.height/2 - 20);
+    ctx.font = '16px monospace';
+    ctx.fillText('Головоломка в стиле Boulder Dash', canvas.width/2, my + 90);
 
-    const btnY = canvas.height/2 + 20;
-    ctx.fillStyle = '#2c4055';
-    ctx.fillRect(canvas.width/2 - 100, btnY, 200, 40);
-    ctx.fillStyle = '#fff';
-    ctx.fillText('[ENTER] Играть', canvas.width/2, btnY + 26);
+    const btnW = 220;
+    const btnH = 40;
+    const startX = (canvas.width - btnW) / 2;
 
     ctx.fillStyle = '#2c4055';
-    ctx.fillRect(canvas.width/2 - 100, btnY + 50, 200, 40);
+    ctx.fillRect(startX, my + 140, btnW, btnH);
+    ctx.strokeStyle = '#4fd1ff';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(startX, my + 140, btnW, btnH);
     ctx.fillStyle = '#fff';
-    ctx.fillText('[T] Обучение', canvas.width/2, btnY + 76);
+    ctx.font = 'bold 18px monospace';
+    ctx.fillText('[ENTER] Играть', canvas.width/2, my + 167);
 
-    ctx.font = '14px monospace';
+    ctx.fillStyle = '#2c4055';
+    ctx.fillRect(startX, my + 200, btnW, btnH);
+    ctx.strokeStyle = '#ffd24a';
+    ctx.strokeRect(startX, my + 200, btnW, btnH);
+    ctx.fillStyle = '#fff';
+    ctx.fillText('[T] Обучение', canvas.width/2, my + 227);
+
+    ctx.font = '12px monospace';
     ctx.fillStyle = '#789';
-    ctx.fillText('Стрелки/WASD — движение, R — рестарт', canvas.width/2, canvas.height - 30);
+    ctx.fillText('Стрелки/WASD — движение | R — рестарт | M — меню', canvas.width/2, canvas.height - 20);
   }
   else if (state !== 'playing' && state !== 'tutorial') {
+    // Окна победы/поражения тоже рисуем без смещения, по центру всего экрана
     ctx.fillStyle = 'rgba(0,0,0,0.65)';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
@@ -886,16 +946,14 @@ function render() {
     ctx.fillText(hint, canvas.width/2, canvas.height/2 + 16);
   }
 
- // Обновление статус-бара
+  // Статус-бар (HUD)
   const infoEl = document.getElementById('info');
   if (state === 'menu') {
     infoEl.textContent = '';
   } else if (state === 'tutorial') {
-    // Показываем подсказку текущего шага обучения
     const currentTutorial = TUTORIAL_LEVELS[tutorialIndex];
     infoEl.textContent = `Обучение ${tutorialIndex + 1}/${TUTORIAL_LEVELS.length}: ${currentTutorial.hint}`;
   } else {
-    // Обычный режим игры
     infoEl.textContent = `Уровень ${levelIndex+1}/${LEVELS.length} | Медузы: ${world.collected}/${world.goal} | На карте: ${world.jellyfish.size}`;
   }
 }
@@ -910,8 +968,10 @@ document.addEventListener('keydown', ev => {
   // 1. Управление меню
   if (state === 'menu') {
     if (ev.key === 'Enter') {
+      tutorialIndex = -1; // Гарантированно выходим из режима обучения
+      levelIndex = 0;     // Начинаем основные уровни с первого (или убери эту строку, если хочешь продолжать с последнего)
       state = 'playing';
-      loadLevel(0);
+      loadLevel(levelIndex);
       return;
     }
     if (ev.key === 't' || ev.key === 'T' || ev.key === 'е' || ev.key === 'Е') {
@@ -935,14 +995,35 @@ document.addEventListener('keydown', ev => {
   }
 
   if (ev.key === ']' || ev.key === 'ъ' || ev.key === 'Ъ') {
-    if (state === 'tutorial') loadTutorialLevel(tutorialIndex + 1);
-    else nextLevel();
+    // Если мы в обучении
+    if (tutorialIndex >= 0 && tutorialIndex < TUTORIAL_LEVELS.length) {
+      // Если это последний шаг обучения — выходим в меню
+      if (tutorialIndex === TUTORIAL_LEVELS.length - 1) {
+        state = 'menu';
+      } else {
+        loadTutorialLevel(tutorialIndex + 1);
+      }
+    } else {
+      // Иначе работаем с основными уровнями
+      nextLevel();
+    }
     return;
   }
 
   if (ev.key === '[' || ev.key === 'х' || ev.key === 'Х') {
-    if (state === 'tutorial') loadTutorialLevel(tutorialIndex - 1);
-    else prevLevel();
+    // Если мы в обучении
+    if (tutorialIndex >= 0 && tutorialIndex < TUTORIAL_LEVELS.length) {
+      // Не даем уйти в минус. Если это первый шаг, остаемся на нем или переходим в меню
+      if (tutorialIndex > 0) {
+        loadTutorialLevel(tutorialIndex - 1);
+      } else {
+        // Опционально: можно возвращать в меню, если жмут "назад" на самом первом шаге
+        state = 'menu';
+      }
+    } else {
+      // Иначе работаем с основными уровнями
+      prevLevel();
+    }
     return;
   }
 

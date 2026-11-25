@@ -104,13 +104,105 @@ async function loadLevels() {
     }));
   } catch (e) {
     console.error('Не удалось загрузить уровни:', e);
-    // Fallback: пустой массив, игра не запустится
   }
+}
+
+// ============ ОБУЧЕНИЕ ============
+const TUTORIAL_LEVELS = [
+  {
+    id: 't1',
+    ascii: `##########
+#        #
+#   *    #
+#   @    #
+#        #
+##########`,
+    enemies: [],
+    goal: 1,
+    hint: "Используй стрелки или WASD для движения. Собери медузу!"
+  },
+  {
+    id: 't2',
+    ascii: `##########
+#        #
+#  O     #
+#  @     #
+#        #
+##########`,
+    enemies: [],
+    goal: 0,
+    hint: "Камни (O) можно толкать, но нельзя тянуть. Попробуй сдвинуть камень."
+  },
+  {
+    id: 't3',
+    ascii: `##########
+#        #
+#  >     #
+#  @     #
+#        #
+##########`,
+    enemies: [{ x: 2, y: 2, kind: 'patrol', dir: 'right' }],
+    goal: 0,
+    hint: "Краб-патруль (>) ходит по прямой. Упрётся в стену — развернётся."
+  },
+  {
+    id: 't4',
+    ascii: `##########
+#        #
+#  L     #
+#  @     #
+#        #
+##########`,
+    enemies: [{ x: 2, y: 2, kind: 'claw', clawSide: 'left', dir: 'up' }],
+    goal: 0,
+    hint: "Краб с клешнёй (L) предпочитает поворачивать в сторону клешни."
+  }
+];
+
+let tutorialIndex = 0;
+
+function startTutorial() {
+  levelIndex = 0;
+  tutorialIndex = 0;
+  loadTutorialLevel(0);
+}
+
+function loadTutorialLevel(idx) {
+  if (idx >= TUTORIAL_LEVELS.length) {
+    state = 'menu';
+    return;
+  }
+  tutorialIndex = idx;
+  const def = TUTORIAL_LEVELS[idx];
+
+  world = parseLevel(def);
+  world.goal = def.goal;
+  state = 'tutorial';
+  animTime = 0;
+  winTimer = 0;
+
+  for (const k in keys) delete keys[k];
+  lastDirKey = null;
+
+  initVisual(world.player);
+  initAngle(world.player, world.player.dir ?? 0, FISH_SPRITE_FACING);
+
+  for (const e of world.enemies) {
+    initVisual(e);
+    initAngle(e, e.dir, e.kind === 'patrol' ? CRAB_PATROL_FACING : CRAB_SPRITE_FACING);
+    e.moveT = 1;
+  }
+  for (const s of world.stones) initVisual(s);
+
+  updateButtonsAndDoors();
+  resizeCanvas();
+
+  document.getElementById('info').textContent = `Обучение ${idx + 1}/${TUTORIAL_LEVELS.length}: ${def.hint}`;
 }
 
 // ============ СОСТОЯНИЕ ============
 let world;
-let state = 'playing';
+let state = 'menu';
 let canvas, ctx;
 let lastTime = 0;
 let animTime = 0;
@@ -214,7 +306,6 @@ function loadLevel(i) {
     return;
   }
   levelIndex = ((i % LEVELS.length) + LEVELS.length) % LEVELS.length;
-  levelIndex = ((i % LEVELS.length) + LEVELS.length) % LEVELS.length;
   const def = LEVELS[levelIndex];
   world = parseLevel(def);
   world.goal = Math.min(def.goal ?? world.totalJelly, world.totalJelly);
@@ -239,6 +330,27 @@ function loadLevel(i) {
   render();
 }
 
+function nextLevel() {
+  // Если мы только что были в обучении (или таймер был установлен там)
+  if (tutorialIndex >= 0 && tutorialIndex < TUTORIAL_LEVELS.length - 1) {
+     loadTutorialLevel(tutorialIndex + 1);
+  } else {
+     loadLevel(levelIndex + 1);
+  }
+}
+
+function prevLevel() {
+  loadLevel(levelIndex - 1);
+}
+
+function restartLevel() {
+  if (state === 'tutorial') {
+    loadTutorialLevel(tutorialIndex);
+  } else {
+    loadLevel(levelIndex);
+  }
+}
+
 function initVisual(obj) {
   obj.vx = obj.x; obj.vy = obj.y;
   obj.fromX = obj.x; obj.fromY = obj.y;
@@ -254,7 +366,7 @@ function updateButtonsAndDoors() {
     b.pressed = !!stoneAt(b.x, b.y);
   }
   for (const d of world.doors) {
-    if (d.broken) { d.open = true; continue; }   // сломанная всегда открыта
+    if (d.broken) { d.open = true; continue; }
     const pressed = world.buttons.some(b => b.doorId === d.doorId && b.pressed);
     d.open = pressed ? !d.initialState : d.initialState;
   }
@@ -327,7 +439,9 @@ function canStillReachGoal() {
 
 // ============ ИГРОК ============
 function tryMovePlayer(dx, dy) {
-  if (state !== 'playing') return false;
+  // Разрешаем движение и в игре, и в обучении
+  if (state !== 'playing' && state !== 'tutorial') return false;
+
   const p = world.player;
   const nx = p.x + dx, ny = p.y + dy;
 
@@ -356,11 +470,21 @@ function tryMovePlayer(dx, dy) {
 
   if (collectJelly(nx, ny)) {
     world.collected++;
-    if (world.collected >= world.goal) { state = 'won'; winTimer = AUTO_NEXT_DELAY; return true; }
+    if (world.collected >= world.goal) {
+      state = 'won';
+      // Если это обучение, ставим большой таймер или 0, чтобы игрок успел прочитать подсказку
+      winTimer = state === 'tutorial' ? 999 : AUTO_NEXT_DELAY;
+      return true;
+    }
   }
   if (!canStillReachGoal()) { state = 'lost_goal'; return true; }
 
   updateButtonsAndDoors();
+  // Авто-победа в обучении, если медузы не нужны
+  if (state === 'tutorial' && world.goal === 0) {
+    state = 'won';
+    winTimer = 2.0; // Даем 2 секунды прочитать подсказку
+  }
   return true;
 }
 
@@ -422,11 +546,8 @@ function finishEnemyMove(e) {
 
 // ============ ВЗРЫВ / СМЕРТЬ ============
 function explode(mine) {
-  // Защита: мина уже сработала — выходим
   if (mine.exploded) return;
   mine.exploded = true;
-
-  // Сразу убираем мину из массива, чтобы она не попала в свой же радиус
   world.mines = world.mines.filter(m => m !== mine);
 
   world.effects.push({ x: mine.x, y: mine.y, t: 0, dur: EXPLOSION_DUR });
@@ -437,28 +558,22 @@ function explode(mine) {
       const x = mine.x + dx, y = mine.y + dy;
       if (!inBounds(x, y)) continue;
 
-      // Игрок — смерть, если в зоне
       if (world.player.x === x && world.player.y === y) killPlayer();
 
-      // Крабы
       for (const e of world.enemies) {
         if (e.alive && e.x === x && e.y === y) e.alive = false;
       }
 
-      // Водоросли
       if (tileAt(x, y) === '~') world.tiles[y][x] = '.';
 
-      // Медузы
       const key = x + ',' + y;
       if (world.jellyfish.has(key)) {
         world.jellyfish.delete(key);
         world.tiles[y][x] = '.';
       }
 
-      // Кнопки
       world.buttons = world.buttons.filter(b => !(b.x === x && b.y === y));
 
-      // Двери — ломаем (навсегда открыта, без привязки)
       for (const d of world.doors) {
         if (d.x === x && d.y === y && !d.broken) {
           d.broken = true;
@@ -466,7 +581,6 @@ function explode(mine) {
         }
       }
 
-      // Другие мины в радиусе — планируем отложенный взрыв
       for (const m of world.mines) {
         if (m === mine) continue;
         if (m.exploded || m.pendingExplode) continue;
@@ -478,7 +592,7 @@ function explode(mine) {
     }
 
   updateButtonsAndDoors();
-  if (state === 'playing' && !canStillReachGoal()) state = 'lost_goal';
+  if ((state === 'playing' || state === 'tutorial') && !canStillReachGoal()) state = 'lost_goal';
 }
 function killPlayer() { state = 'dead'; }
 
@@ -494,11 +608,19 @@ function readHeldDirection() {
 function lerp(a, b, t) { return a + (b - a) * t; }
 
 function updateVisuals(dt) {
+  if (state === 'menu') return;
   animTime += dt;
 
   if (state === 'won' && winTimer > 0) {
     winTimer -= dt;
-    if (winTimer <= 0) { nextLevel(); return; }
+    if (winTimer <= 0) {
+      if (state === 'tutorial') {
+        loadTutorialLevel(tutorialIndex + 1);
+      } else {
+        nextLevel();
+      }
+      return;
+    }
   }
 
   updateButtonsAndDoors();
@@ -510,7 +632,9 @@ function updateVisuals(dt) {
     else { p.vx = lerp(p.fromX, p.x, p.moveT); p.vy = lerp(p.fromY, p.y, p.moveT); }
   }
   updateAngle(p, dt);
-  if (p.moveT >= 1 && p.angleT >= 1 && state === 'playing') {
+
+  // Разрешаем движение игрока в режиме обучения
+  if (p.moveT >= 1 && p.angleT >= 1 && (state === 'playing' || state === 'tutorial')) {
     const dir = readHeldDirection();
     if (dir) tryMovePlayer(dir[0], dir[1]);
   }
@@ -543,13 +667,13 @@ function updateVisuals(dt) {
       }
     }
     updateAngle(e, dt);
-    if (e.moveT >= 1 && e.angleT >= 1 && state === 'playing') stepEnemy(e);
+    // Разрешаем движение врагов и в обучении
+    if (e.moveT >= 1 && e.angleT >= 1 && (state === 'playing' || state === 'tutorial')) stepEnemy(e);
   }
 
   for (const fx of world.effects) fx.t += dt / fx.dur;
   world.effects = world.effects.filter(fx => fx.t < 1);
 
-  // Отложенные взрывы (цепная реакция)
   const pending = world.mines.filter(m =>
     m.pendingExplode && !m.exploded && animTime >= m.explodeAt
   );
@@ -568,6 +692,7 @@ function loop(t) {
 
 // ============ РЕНДЕР ============
 function resizeCanvas() {
+  if (!world) return;
   canvas.width  = world.w * TILE;
   canvas.height = world.h * TILE;
   ctx.imageSmoothingEnabled = false;
@@ -660,6 +785,7 @@ function drawExplosion(fx) {
 }
 
 function render() {
+  if (!world) return;
   ctx.fillStyle = COLOR_FLOOR;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -672,23 +798,19 @@ function render() {
     }
   }
 
-  // Кнопки — всегда один спрайт (ракушка), состояние видно по камню
   for (const b of world.buttons) {
     drawSprite('button', b.x, b.y, 0, COLOR_BTN, TILE*0.3);
   }
 
-  // Двери — закрытая / открытая / сломанная
   for (const d of world.doors) {
     let spr, color;
     if (d.broken)      { spr = 'doorBroken'; color = COLOR_DOOR_OP; }
     else if (d.open)   { spr = 'doorOpen';   color = COLOR_DOOR_OP; }
     else               { spr = 'doorClosed'; color = COLOR_DOOR_CL; }
-    // fallback: если doorBroken нет — рисуем doorOpen
     if (spr === 'doorBroken' && !SPRITES['doorBroken']) spr = 'doorOpen';
     drawSprite(spr, d.x, d.y, 0, color, TILE*0.45);
   }
 
-  // Мины — обычная или большая (с мерцанием)
   for (const m of world.mines) {
     if (m.radius === 1) {
       drawSprite(pickBigBombSprite(), m.x, m.y, 0, COLOR_MINE, TILE*0.4);
@@ -697,7 +819,6 @@ function render() {
     }
   }
 
-  // Камни — с учётом «на кнопке» (по визуальной позиции)
   for (const s of world.stones) {
     const vx = Math.round(s.vx);
     const vy = Math.round(s.vy);
@@ -707,23 +828,48 @@ function render() {
     drawSprite(spr, s.vx, s.vy, 0, COLOR_STONE_FB, TILE*0.4, s.spinAngle);
   }
 
-  // Игрок — рисуем, только если жив
   if (state !== 'dead') {
     drawSprite('player', world.player.vx, world.player.vy, world.player.angle || 0, '#ffd24a', TILE*0.32);
   }
 
-  // Крабы
   for (const e of world.enemies) {
     if (!e.alive) continue;
     const spr = pickCrabSprite(e);
     drawSprite(spr, e.vx, e.vy, e.angle || 0, COLOR_CRAB_FB, TILE*0.32);
   }
 
-  // Взрывы
   for (const fx of world.effects) drawExplosion(fx);
 
-  // Окна
-  if (state !== 'playing') {
+  // Оверлеи
+  if (state === 'menu') {
+    ctx.fillStyle = 'rgba(0,0,0,0.85)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = '#4fd1ff';
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 36px monospace';
+    ctx.fillText('РЫБКА И КРАБ', canvas.width/2, canvas.height/2 - 60);
+
+    ctx.fillStyle = '#dde';
+    ctx.font = '18px monospace';
+    ctx.fillText('Головоломка в стиле Boulder Dash', canvas.width/2, canvas.height/2 - 20);
+
+    const btnY = canvas.height/2 + 20;
+    ctx.fillStyle = '#2c4055';
+    ctx.fillRect(canvas.width/2 - 100, btnY, 200, 40);
+    ctx.fillStyle = '#fff';
+    ctx.fillText('[ENTER] Играть', canvas.width/2, btnY + 26);
+
+    ctx.fillStyle = '#2c4055';
+    ctx.fillRect(canvas.width/2 - 100, btnY + 50, 200, 40);
+    ctx.fillStyle = '#fff';
+    ctx.fillText('[T] Обучение', canvas.width/2, btnY + 76);
+
+    ctx.font = '14px monospace';
+    ctx.fillStyle = '#789';
+    ctx.fillText('Стрелки/WASD — движение, R — рестарт', canvas.width/2, canvas.height - 30);
+  }
+  else if (state !== 'playing' && state !== 'tutorial') {
     ctx.fillStyle = 'rgba(0,0,0,0.65)';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
@@ -736,11 +882,22 @@ function render() {
     ctx.font = '16px monospace';
     const hint = state === 'won'
       ? `следующий уровень через ${Math.max(0, winTimer).toFixed(1)} с (или ])`
-      : 'R — рестарт, [ / ] — уровень';
+      : 'R — рестарт, [ / ] — уровень, M — меню';
     ctx.fillText(hint, canvas.width/2, canvas.height/2 + 16);
   }
-  document.getElementById('info').textContent =
-    `Уровень ${levelIndex+1}/${LEVELS.length} | Медузы: ${world.collected}/${world.goal} | На карте: ${world.jellyfish.size}`;
+
+ // Обновление статус-бара
+  const infoEl = document.getElementById('info');
+  if (state === 'menu') {
+    infoEl.textContent = '';
+  } else if (state === 'tutorial') {
+    // Показываем подсказку текущего шага обучения
+    const currentTutorial = TUTORIAL_LEVELS[tutorialIndex];
+    infoEl.textContent = `Обучение ${tutorialIndex + 1}/${TUTORIAL_LEVELS.length}: ${currentTutorial.hint}`;
+  } else {
+    // Обычный режим игры
+    infoEl.textContent = `Уровень ${levelIndex+1}/${LEVELS.length} | Медузы: ${world.collected}/${world.goal} | На карте: ${world.jellyfish.size}`;
+  }
 }
 
 // ============ ВВОД ============
@@ -750,31 +907,79 @@ const DIRMAP = {
   'ц':[0,-1], 'ы':[0,1], 'ф':[-1,0], 'в':[1,0],
 };
 document.addEventListener('keydown', ev => {
-  if (ev.key === 'r' || ev.key === 'R' || ev.key === 'к' || ev.key === 'К') { restartLevel(); return; }
-  if (ev.key === ']' || ev.key === 'ъ' || ev.key === 'Ъ') { nextLevel(); return; }
-  if (ev.key === '[' || ev.key === 'х' || ev.key === 'Х') { prevLevel(); return; }
-  if (DIRMAP[ev.key]) { ev.preventDefault(); keys[ev.key] = true; lastDirKey = ev.key; }
+  // 1. Управление меню
+  if (state === 'menu') {
+    if (ev.key === 'Enter') {
+      state = 'playing';
+      loadLevel(0);
+      return;
+    }
+    if (ev.key === 't' || ev.key === 'T' || ev.key === 'е' || ev.key === 'Е') {
+      startTutorial();
+      return;
+    }
+    return;
+  }
+
+  // 2. Возврат в меню из игры/туториала
+  if (ev.key === 'm' || ev.key === 'M' || ev.key === 'ь' || ev.key === 'Ь') {
+    state = 'menu';
+    return;
+  }
+
+  // 3. Рестарт и переключение уровней
+  if (ev.key === 'r' || ev.key === 'R' || ev.key === 'к' || ev.key === 'К') {
+    if (state === 'tutorial') loadTutorialLevel(tutorialIndex);
+    else restartLevel();
+    return;
+  }
+
+  if (ev.key === ']' || ev.key === 'ъ' || ev.key === 'Ъ') {
+    if (state === 'tutorial') loadTutorialLevel(tutorialIndex + 1);
+    else nextLevel();
+    return;
+  }
+
+  if (ev.key === '[' || ev.key === 'х' || ev.key === 'Х') {
+    if (state === 'tutorial') loadTutorialLevel(tutorialIndex - 1);
+    else prevLevel();
+    return;
+  }
+
+  // 4. Движение (разрешаем и в игре, и в туториале)
+  if (state === 'playing' || state === 'tutorial') {
+    if (DIRMAP[ev.key]) {
+      ev.preventDefault();
+      keys[ev.key] = true;
+      lastDirKey = ev.key;
+    }
+  }
 });
+
 document.addEventListener('keyup', ev => {
   if (keys[ev.key] !== undefined) {
     delete keys[ev.key];
     if (lastDirKey === ev.key) lastDirKey = null;
   }
 });
-window.addEventListener('blur', () => { for (const k in keys) delete keys[k]; lastDirKey = null; });
 
-function restartLevel() { loadLevel(levelIndex); }
-function nextLevel()    { loadLevel(levelIndex + 1); }
-function prevLevel()    { loadLevel(levelIndex - 1); }
-
-// ============ СТАРТ ============
 window.addEventListener('load', async () => {
   canvas = document.getElementById('cv');
   ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
+
   loadSprites();
   await loadLevels();
-  loadLevel(levelIndex);
+
+  // Загружаем уровень штатным способом
+  loadLevel(0);
+
+  // Сразу возвращаем состояние в меню
+  state = 'menu';
+
+  // Теперь world точно существует, ресайзим канвас
+  resizeCanvas();
+
   requestAnimationFrame(loop);
 });
 </script>

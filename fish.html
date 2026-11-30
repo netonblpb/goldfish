@@ -23,10 +23,11 @@
 </div>
 <script>
 // ============ ГЛОБАЛЬНОЕ СОСТОЯНИЕ ПРИЛОЖЕНИЯ ============
-let LEVELS = [];
-let levelIndex = 0;
-let tutorialIndex = -1; // -1 значит "не в обучении"
-
+let EPISODES = [];
+let currentEpisodeIndex = 0; // Индекс текущего эпизода (пока 0)
+let levelIndex = 0;          // Индекс уровня внутри эпизода
+let tutorialIndex = -1;
+//
 const TUTORIAL_LEVELS = [
   {
     id: 't1', ascii: `##########\n#        #\n#   *    #\n#   @    #\n#        #\n##########`, enemies: [], goal: 1, hint: "Используй стрелки или WASD. Собери медузу!"
@@ -65,7 +66,7 @@ const sceneManager = {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     loadSprites();
-    await loadLevelsFromFiles();
+    await loadEpisodes();
 
     state = 'menu';
     requestAnimationFrame(gameLoop);
@@ -74,7 +75,9 @@ const sceneManager = {
   startGame: () => {
     tutorialIndex = -1;
     levelIndex = 0;
-    sceneManager.loadMainLevel(0);
+    if (EPISODES.length > 0 && EPISODES[0].levels.length > 0) {
+      sceneManager.loadMainLevel(0);
+    }
   },
 
   startTutorial: () => {
@@ -84,9 +87,12 @@ const sceneManager = {
   },
 
   loadMainLevel: (i) => {
-    if (LEVELS.length === 0) return;
+    const episode = EPISODES[currentEpisodeIndex];
+    if (!episode || !episode.levels[i]) return;
+
     levelIndex = i;
-    const def = LEVELS[levelIndex];
+    const def = episode.levels[i];
+
     world = parseLevel(def);
     world.goal = Math.min(def.goal ?? world.totalJelly, world.totalJelly);
     state = 'playing';
@@ -128,8 +134,13 @@ const sceneManager = {
     if (tutorialIndex >= 0) {
       sceneManager.loadTutorialStep(tutorialIndex + 1);
     } else {
-      if (levelIndex < LEVELS.length - 1) sceneManager.loadMainLevel(levelIndex + 1);
-      else state = 'finished';
+      const episode = EPISODES[currentEpisodeIndex];
+      // Если есть следующий уровень в этом эпизоде
+      if (episode && levelIndex < episode.levels.length - 1) {
+        sceneManager.loadMainLevel(levelIndex + 1);
+      } else {
+        state = 'finished';
+      }
     }
   },
 
@@ -148,16 +159,51 @@ const sceneManager = {
   }
 };
 
-// Загрузка уровней из файлов (перенесено сюда, чтобы не дублировать в engine)
-async function loadLevelsFromFiles() {
+
+async function loadEpisodes() {
   try {
-    const response = await fetch('./levels/index.json');
-    const list = await response.json();
-    LEVELS = await Promise.all(list.map(async (file) => {
-      const resp = await fetch(`./levels/${file}`);
-      return await resp.json();
-    }));
-  } catch (e) { console.error('Ошибка загрузки уровней:', e); }
+    const episodeFolders = ["episode-1"];
+
+    EPISODES = await Promise.all(episodeFolders.map(async (folder) => {
+      const resp = await fetch(`./levels/${folder}/index.json`);
+      const levelsData = await resp.json();
+
+      const levels = await Promise.all(levelsData.map(async (lvl) => {
+        // Поддержка двух форматов: простого списка и списка объектов
+        let fileName = "";
+
+        if (typeof lvl === 'string') {
+          fileName = lvl; // Если это просто строка "01.json"
+        } else if (lvl && lvl.file) {
+          fileName = lvl.file; // Если это объект { file: "01.json" }
+        } else {
+          console.error('Непонятный формат уровня в index.json:', lvl);
+          return null;
+        }
+
+        try {
+          const r = await fetch(`./levels/${folder}/${fileName}`);
+          if (!r.ok) throw new Error(`Файл ${fileName} не найден`);
+          return await r.json();
+        } catch (e) {
+          console.error(`Ошибка загрузки файла ${fileName}:`, e);
+          return null;
+        }
+      }));
+
+      // Возвращаем объект эпизода
+      return {
+        id: folder,
+        name: "Эпизод 1: Океан",
+        levels: levels.filter(l => l !== null), // Убираем уровни, которые не загрузились
+        meta: levelsData
+      };
+    })); // <-- Закрываем map и Promise.all для эпизодов
+
+    console.log('Эпизоды загружены:', EPISODES);
+  } catch (e) {
+    console.error('Ошибка загрузки эпизодов:', e);
+  }
 }
 
 // ============ ИГРОВОЙ ЦИКЛ ============
@@ -339,12 +385,23 @@ function drawGameOverlay() {
 
 function updateHUD() {
   const infoEl = document.getElementById('info');
-  if (state === 'menu') infoEl.textContent = '';
+
+  if (state === 'menu') {
+    infoEl.textContent = '';
+  }
   else if (state === 'tutorial') {
     const current = TUTORIAL_LEVELS[tutorialIndex];
     infoEl.textContent = `Обучение ${tutorialIndex + 1}/${TUTORIAL_LEVELS.length}: ${current.hint}`;
-  } else if (state !== 'finished') {
-    infoEl.textContent = `Уровень ${levelIndex+1}/${LEVELS.length} | Медузы: ${world.collected}/${world.goal}`;
+  }
+  else if (state === 'finished') {
+    infoEl.textContent = 'Игра пройдена!';
+  }
+  else {
+    // Берем данные из текущего эпизода
+    const episode = EPISODES[currentEpisodeIndex];
+    if (episode) {
+      infoEl.textContent = `Эпизод 1 | Уровень ${levelIndex + 1}/${episode.levels.length} | Медузы: ${world.collected}/${world.goal}`;
+    }
   }
 }
 

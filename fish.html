@@ -10,201 +10,41 @@
   #hud { margin-top:8px; font-size:14px; display:flex; gap:8px; align-items:center; }
   #hud button { font-family:monospace; }
 </style>
+<!-- Подключаем наш выделенный движок -->
+<script src="engine.js"></script>
 </head>
 <body>
 <canvas id="cv"></canvas>
 <div id="hud">
-  <button onclick="prevLevel()" tabindex="-1">◀ Уровень</button>
+  <button onclick="sceneManager.prevLevel()" tabindex="-1">◀ Уровень</button>
   <span id="info"></span>
-  <button onclick="nextLevel()" tabindex="-1">Уровень ▶</button>
-  <button onclick="restartLevel()" tabindex="-1">Рестарт (R)</button>
+  <button onclick="sceneManager.nextLevel()" tabindex="-1">Уровень ▶</button>
+  <button onclick="sceneManager.restartLevel()" tabindex="-1">Рестарт (R)</button>
 </div>
 <script>
-// ============ КОНСТАНТЫ ============
-const TILE = 32;
-const DIRS = [{x:0,y:-1},{x:1,y:0},{x:0,y:1},{x:-1,y:0}];
-const DIR_NAMES = { up: 0, right: 1, down: 2, left: 3 };
-const turnCW  = d => (d + 1) % 4;
-const turnCCW = d => (d + 3) % 4;
-const turn180 = d => (d + 2) % 4;
-
-const ENEMY_STEP_DUR  = 0.1;
-const PLAYER_STEP_DUR = 0.1;
-const STONE_ANIM_DUR  = 0.15;
-const STONE_SPIN_TURNS = 1;
-const TURN_ANIM_DUR   = 0.1;
-const EXPLOSION_DUR   = 0.35;
-const AUTO_NEXT_DELAY = 1.5;
-
-const JELLY_FRAME_DUR = 0.4;
-const WEED_FRAME_DUR  = 0.5;
-const WEED_PHASE_STEP = 0.15;
-const BIG_BOMB_FRAME_DUR = 0.3;
-const CHAIN_DELAY = 0.12;
-
-// ============ ЦВЕТА (заглушки) ============
-const COLOR_FLOOR     = '#1a7a8a';
-const COLOR_WALL      = '#2a4a55';
-const COLOR_WEED      = '#3fbf5f';
-const COLOR_JELLY_FB  = '#4fd1ff';
-const COLOR_MINE      = '#e04a4a';
-const COLOR_STONE_FB  = '#8a7a5a';
-const COLOR_CRAB_FB   = '#e040fb';
-const COLOR_BTN       = '#ffd24a';
-const COLOR_DOOR_CL   = '#c46a2a';
-const COLOR_DOOR_OP   = '#8b4513';
-
-// ============ СПРАЙТЫ ============
-const ASSET_DIR = './assets/';
-const SPRITE_PATHS = {
-  player:        ASSET_DIR + 'fish.png',
-  crab:          ASSET_DIR + 'crab.png',
-  crabLeft:      ASSET_DIR + 'crab-left.png',
-  crabRight:     ASSET_DIR + 'crab-right.png',
-  stone:         ASSET_DIR + 'rock.png',
-  stoneOnButton: ASSET_DIR + 'rock-on-button.png',
-  jellyfish1:    ASSET_DIR + 'jellyfish-1.png',
-  jellyfish2:    ASSET_DIR + 'jellyfish-2.png',
-  weed1:         ASSET_DIR + 'weed-1.png',
-  weed2:         ASSET_DIR + 'weed-2.png',
-  bomb:          ASSET_DIR + 'bomb.png',
-  bigBomb1:      ASSET_DIR + 'big-bomb-1.png',
-  bigBomb2:      ASSET_DIR + 'big-bomb-2.png',
-  wall:          ASSET_DIR + 'wall.png',
-  button:        ASSET_DIR + 'button.png',
-  doorClosed:    ASSET_DIR + 'door-closed.png',
-  doorOpen:      ASSET_DIR + 'door-open.png',
-  doorBroken:    ASSET_DIR + 'door-broken.png',
-};
-const CRAB_SPRITE_FACING = 'up';
-const CRAB_PATROL_FACING = 'up';
-const FISH_SPRITE_FACING = 'up';
-
-const SPRITES = {};
-function loadSprites() {
-  for (const name of Object.keys(SPRITE_PATHS)) {
-    const img = new Image();
-    img.onload = () => { SPRITES[name] = img; };
-    img.onerror = () => { console.warn('Спрайт не загружен:', SPRITE_PATHS[name]); SPRITES[name] = null; };
-    img.src = SPRITE_PATHS[name];
-  }
-}
-
-// ============ УРОВНИ ============
+// ============ ГЛОБАЛЬНОЕ СОСТОЯНИЕ ПРИЛОЖЕНИЯ ============
 let LEVELS = [];
 let levelIndex = 0;
+let tutorialIndex = -1; // -1 значит "не в обучении"
 
-async function loadLevels() {
-  try {
-    const response = await fetch('./levels/index.json');
-    const list = await response.json();
-    LEVELS = await Promise.all(list.map(async (file) => {
-      const resp = await fetch(`./levels/${file}`);
-      return await resp.json();
-    }));
-  } catch (e) {
-    console.error('Не удалось загрузить уровни:', e);
-  }
-}
-
-// ============ ОБУЧЕНИЕ ============
 const TUTORIAL_LEVELS = [
   {
-    id: 't1',
-    ascii: `##########
-#        #
-#   *    #
-#   @    #
-#        #
-##########`,
-    enemies: [],
-    goal: 1,
-    hint: "Используй стрелки или WASD для движения. Собери медузу!"
+    id: 't1', ascii: `##########\n#        #\n#   *    #\n#   @    #\n#        #\n##########`, enemies: [], goal: 1, hint: "Используй стрелки или WASD. Собери медузу!"
   },
   {
-    id: 't2',
-    ascii: `##########
-#        #
-#  O     #
-#  @     #
-#        #
-##########`,
-    enemies: [],
-    goal: 0,
-    hint: "Камни (O) можно толкать, но нельзя тянуть. Попробуй сдвинуть камень."
+    id: 't2', ascii: `##########\n#        #\n#  O     #\n#  @     #\n#        #\n##########`, enemies: [], goal: 0, hint: "Камни (O) можно толкать. Попробуй сдвинуть камень."
   },
   {
-    id: 't3',
-    ascii: `##########
-#        #
-#  >     #
-#  @     #
-#        #
-##########`,
-    enemies: [{ x: 2, y: 2, kind: 'patrol', dir: 'right' }],
-    goal: 0,
-    hint: "Краб-патруль (>) ходит по прямой. Упрётся в стену — развернётся."
+    id: 't3', ascii: `##########\n#        #\n#  >     #\n#  @     #\n#        #\n##########`, enemies: [{ x: 2, y: 2, kind: 'patrol', dir: 'right' }], goal: 0, hint: "Краб-патруль (>) ходит по прямой."
   },
   {
-    id: 't4',
-    ascii: `##########
-#        #
-#  L     #
-#  @     #
-#        #
-##########`,
-    enemies: [{ x: 2, y: 2, kind: 'claw', clawSide: 'left', dir: 'up' }],
-    goal: 0,
-    hint: "Краб с клешнёй (L) предпочитает поворачивать в сторону клешни."
+    id: 't4', ascii: `##########\n#        #\n#  L     #\n#  @     #\n#        #\n##########`, enemies: [{ x: 2, y: 2, kind: 'claw', clawSide: 'left', dir: 'up' }], goal: 0, hint: "Краб с клешнёй (L) любит поворачивать в её сторону."
   }
 ];
 
-let tutorialIndex = 0;
-
-function startTutorial() {
-  levelIndex = 0;
-  tutorialIndex = 0;
-  loadTutorialLevel(0);
-}
-
-function loadTutorialLevel(idx) {
-  levelIndex = 0; // Сброс основного индекса во время обучения
-  if (idx < 0 || idx >= TUTORIAL_LEVELS.length) {
-    tutorialIndex = -1;
-    state = 'menu';
-    return;
-  }
-  tutorialIndex = idx;
-  const def = TUTORIAL_LEVELS[idx];
-
-  world = parseLevel(def);
-  world.goal = def.goal;
-  state = 'tutorial';
-  animTime = 0;
-  winTimer = 0;
-
-  for (const k in keys) delete keys[k];
-  lastDirKey = null;
-
-  initVisual(world.player);
-  initAngle(world.player, world.player.dir ?? 0, FISH_SPRITE_FACING);
-
-  for (const e of world.enemies) {
-    initVisual(e);
-    initAngle(e, e.dir, e.kind === 'patrol' ? CRAB_PATROL_FACING : CRAB_SPRITE_FACING);
-    e.moveT = 1;
-  }
-  for (const s of world.stones) initVisual(s);
-
-  updateButtonsAndDoors();
-  resizeCanvas();
-
-  document.getElementById('info').textContent = `Обучение ${idx + 1}/${TUTORIAL_LEVELS.length}: ${def.hint}`;
-}
-
-// ============ СОСТОЯНИЕ ============
+// Переменные для игрового цикла
 let world;
-let state = 'menu';
+let state = 'menu'; // menu, playing, tutorial, won, lost_goal, dead, finished
 let canvas, ctx;
 let lastTime = 0;
 let animTime = 0;
@@ -212,444 +52,143 @@ let winTimer = 0;
 const keys = {};
 let lastDirKey = null;
 
-// ============ УГЛЫ ============
-const FACING_DIR = {right:1, down:2, left:3, up:0};
-function dirToAngle(dir, facing) {
-  const base = FACING_DIR[facing] ?? 0;
-  return ((dir - base + 4) % 4) * Math.PI / 2;
-}
-function shortestAngleDiff(from, to) {
-  let d = to - from;
-  while (d >  Math.PI) d -= 2*Math.PI;
-  while (d < -Math.PI) d += 2*Math.PI;
-  return d;
-}
-function setTargetAngle(obj, dir, facing, turnDir) {
-  const newTarget = dirToAngle(dir, facing);
-  let delta;
-  if (!turnDir) delta = shortestAngleDiff(obj.angle, newTarget);
-  else if (turnDir > 0) delta = ((newTarget - obj.angle) % (2*Math.PI) + 2*Math.PI) % (2*Math.PI);
-  else delta = -(((obj.angle - newTarget) % (2*Math.PI) + 2*Math.PI) % (2*Math.PI));
-  if (Math.abs(delta) < 0.001) return;
-  if (Math.abs(Math.abs(delta) - 2*Math.PI) < 0.001) return;
-  obj.angleStart = obj.angle;
-  obj.angleTargetDelta = delta;
-  obj.angleT = 0;
-  obj.angleDur = TURN_ANIM_DUR * (Math.abs(delta) / (Math.PI/2));
-}
-function initAngle(obj, dir, facing) {
-  obj.angle = dirToAngle(dir, facing);
-  obj.angleStart = obj.angle;
-  obj.angleTargetDelta = 0;
-  obj.angleT = 1;
-  obj.angleDur = TURN_ANIM_DUR;
-}
-function updateAngle(obj, dt) {
-  if (obj.angleT < 1) {
-    obj.angleT = Math.min(1, obj.angleT + dt / Math.max(0.0001, obj.angleDur));
-    obj.angle = obj.angleStart + obj.angleTargetDelta * obj.angleT;
-    if (obj.angleT >= 1) obj.angle = obj.angleStart + obj.angleTargetDelta;
-  }
-}
+// ============ МЕНЕДЖЕР СЦЕН ============
+const sceneManager = {
+  init: async () => {
+    canvas = document.getElementById('cv');
+    ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
 
-// ============ ПАРСЕР ============
-function parseLevel(levelDef) {
-  const lines = levelDef.ascii.split('\n');
-  const w = Math.max(...lines.map(l => l.length));
-  const h = lines.length;
-  const tiles = [];
-  const stones = [], mines = [];
-  const jellyfish = new Set();
-  let player = null;
-  let totalJelly = 0;
+    // Начальный фон
+    canvas.width = 640; canvas.height = 480;
+    ctx.fillStyle = '#1b2430';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  for (let y = 0; y < h; y++) {
-    tiles[y] = [];
-    for (let x = 0; x < w; x++) {
-      const ch = lines[y][x] ?? '#';
-      let t = '.';
-      switch (ch) {
-        case '#': t = '#'; break;
-        case '*': t = '*'; jellyfish.add(x+','+y); totalJelly++; break;
-        case '~': t = '~'; break;
-        case 'x': t = '.'; mines.push({x, y, radius:0, exploded:false, pendingExplode:false}); break;
-        case 'X': t = '.'; mines.push({x, y, radius:1, exploded:false, pendingExplode:false}); break;
-        case 'O': stones.push({x, y}); break;
-        case '@': player = {x, y, dir:0}; break;
-      }
-      tiles[y][x] = t;
-    }
-  }
+    loadSprites();
+    await loadLevelsFromFiles();
 
-  const enemies = [];
-  for (const e of (levelDef.enemies || [])) {
-    enemies.push({
-      x: e.x, y: e.y,
-      dir: DIR_NAMES[e.dir] ?? 0,
-      clawSide: e.clawSide ?? null,
-      alive: true,
-      kind: e.kind,
-    });
-  }
+    state = 'menu';
+    requestAnimationFrame(gameLoop);
+  },
 
-  const buttons = (levelDef.buttons || []).map(b => ({ x: b.x, y: b.y, doorId: b.doorId, pressed: false }));
-  const doors = (levelDef.doors || []).map(d => {
-    const init = d.open ?? false;
-    return { x: d.x, y: d.y, doorId: d.doorId, initialState: init, open: init, broken: false };
-  });
-
-  return { w, h, tiles, stones, enemies, player, mines, jellyfish, totalJelly,
-           collected: 0, effects: [], buttons, doors };
-}
-
-function loadLevel(i) {
-  tutorialIndex = -1; // Выход из режима обучения
-  if (i === 0) levelIndex = 0;
-
-  if (LEVELS.length === 0) {
-    console.warn('Уровни ещё не загружены');
-    return;
-  }
-  levelIndex = ((i % LEVELS.length) + LEVELS.length) % LEVELS.length;
-  const def = LEVELS[levelIndex];
-  world = parseLevel(def);
-  world.goal = Math.min(def.goal ?? world.totalJelly, world.totalJelly);
-  state = 'playing';
-  animTime = 0;
-  winTimer = 0;
-  for (const k in keys) delete keys[k];
-  lastDirKey = null;
-
-  initVisual(world.player);
-  initAngle(world.player, world.player.dir ?? 0, FISH_SPRITE_FACING);
-
-  for (const e of world.enemies) {
-    initVisual(e);
-    initAngle(e, e.dir, e.kind === 'patrol' ? CRAB_PATROL_FACING : CRAB_SPRITE_FACING);
-    e.moveT = 1;
-  }
-  for (const s of world.stones) initVisual(s);
-
-  updateButtonsAndDoors();
-  resizeCanvas();
-  render();
-}
-
-function nextLevel() {
-  if (tutorialIndex >= 0 && tutorialIndex < TUTORIAL_LEVELS.length) {
-    loadTutorialLevel(tutorialIndex + 1);
-    return;
-  }
-
-  if (state === 'menu') {
+  startGame: () => {
+    tutorialIndex = -1;
     levelIndex = 0;
+    sceneManager.loadMainLevel(0);
+  },
+
+  startTutorial: () => {
+    levelIndex = 0;
+    tutorialIndex = 0;
+    sceneManager.loadTutorialStep(0);
+  },
+
+  loadMainLevel: (i) => {
+    if (LEVELS.length === 0) return;
+    levelIndex = i;
+    const def = LEVELS[levelIndex];
+    world = parseLevel(def);
+    world.goal = Math.min(def.goal ?? world.totalJelly, world.totalJelly);
     state = 'playing';
-    loadLevel(0);
-    return;
-  }
+    sceneManager.resetWorldVisuals();
+  },
 
-  // Если это был последний уровень
-  if (levelIndex >= LEVELS.length - 1) {
-    state = 'finished'; // Новое состояние
-    return;
-  }
-
-  loadLevel(levelIndex + 1);
-}
-
-function prevLevel() {
-  if (tutorialIndex >= 0 && tutorialIndex < TUTORIAL_LEVELS.length) {
-    if (tutorialIndex > 0) loadTutorialLevel(tutorialIndex - 1);
-    else state = 'menu';
-    return;
-  }
-
-  if (state === 'menu') return;
-
-  if (levelIndex > 0) {
-    loadLevel(levelIndex - 1);
-  }
-}
-
-function restartLevel() {
-  if (tutorialIndex >= 0 && tutorialIndex < TUTORIAL_LEVELS.length) {
-    loadTutorialLevel(tutorialIndex);
-  } else {
-    loadLevel(levelIndex);
-  }
-}
-
-function initVisual(obj) {
-  obj.vx = obj.x; obj.vy = obj.y;
-  obj.fromX = obj.x; obj.fromY = obj.y;
-  obj.moveT = 1;
-  obj.moveDur = 0;
-  obj.pending = null;
-  if (obj.spinAngle === undefined) obj.spinAngle = 0;
-}
-
-// ============ КНОПКИ И ДВЕРИ (ИНВЕРСИЯ) ============
-function updateButtonsAndDoors() {
-  for (const b of world.buttons) {
-    b.pressed = !!stoneAt(b.x, b.y);
-  }
-  for (const d of world.doors) {
-    if (d.broken) { d.open = true; continue; }
-    const pressed = world.buttons.some(b => b.doorId === d.doorId && b.pressed);
-    d.open = pressed ? !d.initialState : d.initialState;
-  }
-}
-
-function doorAt(x, y) { return world.doors.find(d => d.x === x && d.y === y); }
-function isClosedDoorAt(x, y) {
-  const d = doorAt(x, y);
-  return d && !d.open;
-}
-
-// ============ ПРОВЕРКИ ============
-function inBounds(x, y) { return x>=0 && y>=0 && x<world.w && y<world.h; }
-function tileAt(x, y)   { return world.tiles[y][x]; }
-function stoneAt(x, y)  { return world.stones.find(s => s.x===x && s.y===y); }
-function mineAt(x, y)   { return world.mines.find(m => m.x===x && m.y===y); }
-function enemyAt(x, y)  { return world.enemies.find(e => e.alive && e.x===x && e.y===y); }
-function isPlayerAt(x,y){ return world.player.x===x && world.player.y===y; }
-
-function isFreeForStone(x, y) {
-  if (!inBounds(x, y)) return false;
-  const t = tileAt(x, y);
-  if (t === '#' || t === '~') return false;
-  if (isClosedDoorAt(x, y)) return false;
-  if (stoneAt(x, y)) return false;
-  if (enemyAt(x, y)) return false;
-  if (isPlayerAt(x, y)) return false;
-  return true;
-}
-function canPlayerEnter(x, y) {
-  if (!inBounds(x, y)) return false;
-  const t = tileAt(x, y);
-  if (t === '#' || t === '~') return false;
-  if (isClosedDoorAt(x, y)) return false;
-  if (stoneAt(x, y)) return false;
-  if (enemyAt(x, y)) return false;
-  return true;
-}
-function canPlayerEnterIgnoringStone(x, y) {
-  if (!inBounds(x, y)) return false;
-  const t = tileAt(x, y);
-  if (t === '#' || t === '~') return false;
-  if (isClosedDoorAt(x, y)) return false;
-  if (enemyAt(x, y)) return false;
-  return true;
-}
-function canEnemyEnter(x, y) {
-  if (!inBounds(x, y)) return false;
-  const t = tileAt(x, y);
-  if (t === '#') return false;
-  if (isClosedDoorAt(x, y)) return false;
-  if (stoneAt(x, y)) return false;
-  if (enemyAt(x, y)) return false;
-  return true;
-}
-
-// ============ СБОР МЕДУЗЫ ============
-function collectJelly(x, y) {
-  const key = x + ',' + y;
-  if (!world.jellyfish.has(key)) return false;
-  world.jellyfish.delete(key);
-  world.tiles[y][x] = '.';
-  return true;
-}
-function canStillReachGoal() {
-  return (world.collected + world.jellyfish.size) >= world.goal;
-}
-
-// ============ ИГРОК ============
-function tryMovePlayer(dx, dy) {
-  if (state !== 'playing' && state !== 'tutorial') return false;
-
-  const p = world.player;
-  const nx = p.x + dx, ny = p.y + dy;
-
-  const st = stoneAt(nx, ny);
-  if (st) {
-    if (!canPlayerEnterIgnoringStone(nx, ny)) return false;
-    const sx = nx + dx, sy = ny + dy;
-    if (!isFreeForStone(sx, sy)) return false;
-    st.fromX = st.x; st.fromY = st.y;
-    st.x = sx; st.y = sy;
-    st.moveT = 0; st.moveDur = STONE_ANIM_DUR;
-    st.spinStart = 0;
-    st.spinTarget = STONE_SPIN_TURNS * Math.PI * 2;
-  } else {
-    if (!canPlayerEnter(nx, ny)) return false;
-  }
-
-  p.fromX = p.x; p.fromY = p.y;
-  p.x = nx; p.y = ny;
-  p.moveT = 0; p.moveDur = PLAYER_STEP_DUR;
-  p.dir = DIRS.findIndex(d => d.x === dx && d.y === dy);
-  setTargetAngle(p, p.dir, FISH_SPRITE_FACING, 0);
-
-  const m = mineAt(nx, ny);
-  if (m) { explode(m); killPlayer(); return true; }
-
-  if (collectJelly(nx, ny)) {
-    world.collected++;
-    if (world.collected >= world.goal) {
-      state = 'won';
-      winTimer = state === 'tutorial' ? 999 : AUTO_NEXT_DELAY;
-      return true;
+  loadTutorialStep: (idx) => {
+    if (idx < 0 || idx >= TUTORIAL_LEVELS.length) {
+      state = 'menu';
+      return;
     }
-  }
-  if (!canStillReachGoal()) { state = 'lost_goal'; return true; }
+    tutorialIndex = idx;
+    const def = TUTORIAL_LEVELS[idx];
+    world = parseLevel(def);
+    world.goal = def.goal;
+    state = 'tutorial';
+    sceneManager.resetWorldVisuals();
+  },
 
-  updateButtonsAndDoors();
+  resetWorldVisuals: () => {
+    animTime = 0; winTimer = 0;
+    for (const k in keys) delete keys[k];
+    lastDirKey = null;
 
-  // Авто-победа в обучении, если медузы не нужны
-  if (state === 'tutorial' && world.goal === 0) {
-    state = 'won';
-    winTimer = 2.0;
-  }
-  return true;
-}
-
-// ============ КРАБЫ ============
-function stepEnemy(e) {
-  if (e.kind === 'patrol') stepPatrol(e);
-  else stepClaw(e);
-}
-function stepPatrol(e) {
-  const fwd = e.dir;
-  const nx = e.x + DIRS[fwd].x, ny = e.y + DIRS[fwd].y;
-  if (canEnemyEnter(nx, ny)) startEnemyMove(e, nx, ny);
-  else {
-    e.dir = turn180(fwd);
-    e.moveT = 1;
-    setTargetAngle(e, e.dir, CRAB_PATROL_FACING, +1);
-  }
-}
-function stepClaw(e) {
-  const fwd      = e.dir;
-  const clawDir  = (e.clawSide === 'right') ? turnCW(fwd)  : turnCCW(fwd);
-  const otherDir = (e.clawSide === 'right') ? turnCCW(fwd) : turnCW(fwd);
-  const backDir  = turn180(fwd);
-  const order = [fwd, clawDir, otherDir, backDir];
-  const clawTurnDir = (e.clawSide === 'right') ? +1 : -1;
-
-  for (const d of order) {
-    const nx = e.x + DIRS[d].x, ny = e.y + DIRS[d].y;
-    if (!canEnemyEnter(nx, ny)) continue;
-    if (d === fwd) startEnemyMove(e, nx, ny);
-    else {
-      e.dir = d;
+    initVisual(world.player);
+    initAngle(world.player, world.player.dir ?? 0, FISH_SPRITE_FACING);
+    for (const e of world.enemies) {
+      initVisual(e);
+      initAngle(e, e.dir, e.kind === 'patrol' ? CRAB_PATROL_FACING : CRAB_SPRITE_FACING);
       e.moveT = 1;
-      setTargetAngle(e, e.dir, CRAB_SPRITE_FACING, clawTurnDir);
     }
-    return;
-  }
-  e.moveT = 1;
-}
-function startEnemyMove(e, x, y) {
-  e.fromX = e.x; e.fromY = e.y;
-  e.pending = { x, y };
-  e.moveT = 0; e.moveDur = ENEMY_STEP_DUR;
-}
-function finishEnemyMove(e) {
-  if (!e.pending) return;
-  const { x, y } = e.pending;
-  e.pending = null;
-  e.x = x; e.y = y;
-  if (isPlayerAt(x, y)) { killPlayer(); return; }
-  if (tileAt(x, y) === '~') world.tiles[y][x] = '.';
-  if (collectJelly(x, y)) {
-    if (!canStillReachGoal()) { state = 'lost_goal'; return; }
-  }
-  const m = mineAt(x, y);
-  if (m) { explode(m); e.alive = false; }
-  updateButtonsAndDoors();
-}
+    for (const s of world.stones) initVisual(s);
+    updateButtonsAndDoors(world);
+    resizeCanvas();
+  },
 
-// ============ ВЗРЫВ / СМЕРТЬ ============
-function explode(mine) {
-  if (mine.exploded) return;
-  mine.exploded = true;
-  world.mines = world.mines.filter(m => m !== mine);
-
-  world.effects.push({ x: mine.x, y: mine.y, t: 0, dur: EXPLOSION_DUR });
-  const r = mine.radius;
-
-  for (let dy = -r; dy <= r; dy++)
-    for (let dx = -r; dx <= r; dx++) {
-      const x = mine.x + dx, y = mine.y + dy;
-      if (!inBounds(x, y)) continue;
-
-      if (world.player.x === x && world.player.y === y) killPlayer();
-
-      for (const e of world.enemies) {
-        if (e.alive && e.x === x && e.y === y) e.alive = false;
-      }
-
-      if (tileAt(x, y) === '~') world.tiles[y][x] = '.';
-
-      const key = x + ',' + y;
-      if (world.jellyfish.has(key)) {
-        world.jellyfish.delete(key);
-        world.tiles[y][x] = '.';
-      }
-
-      world.buttons = world.buttons.filter(b => !(b.x === x && b.y === y));
-
-      for (const d of world.doors) {
-        if (d.x === x && d.y === y && !d.broken) {
-          d.broken = true;
-          d.open = true;
-        }
-      }
-
-      for (const m of world.mines) {
-        if (m === mine) continue;
-        if (m.exploded || m.pendingExplode) continue;
-        if (m.x === x && m.y === y) {
-          m.pendingExplode = true;
-          m.explodeAt = animTime + CHAIN_DELAY;
-        }
-      }
+  nextLevel: () => {
+    if (state === 'menu') { sceneManager.startGame(); return; }
+    if (tutorialIndex >= 0) {
+      sceneManager.loadTutorialStep(tutorialIndex + 1);
+    } else {
+      if (levelIndex < LEVELS.length - 1) sceneManager.loadMainLevel(levelIndex + 1);
+      else state = 'finished';
     }
+  },
 
-  updateButtonsAndDoors();
-  if ((state === 'playing' || state === 'tutorial') && !canStillReachGoal()) state = 'lost_goal';
-}
-function killPlayer() { state = 'dead'; }
+  prevLevel: () => {
+    if (tutorialIndex >= 0) {
+      if (tutorialIndex > 0) sceneManager.loadTutorialStep(tutorialIndex - 1);
+      else state = 'menu';
+    } else {
+      if (levelIndex > 0) sceneManager.loadMainLevel(levelIndex - 1);
+    }
+  },
 
-// ============ ЦИКЛ ============
-function readHeldDirection() {
-  if (lastDirKey && keys[lastDirKey]) {
-    const m = DIRMAP[lastDirKey];
-    if (m) return m;
+  restartLevel: () => {
+    if (tutorialIndex >= 0) sceneManager.loadTutorialStep(tutorialIndex);
+    else sceneManager.loadMainLevel(levelIndex);
   }
-  for (const k in keys) if (keys[k] && DIRMAP[k]) return DIRMAP[k];
-  return null;
-}
-function lerp(a, b, t) { return a + (b - a) * t; }
+};
 
-function updateVisuals(dt) {
-  if (state === 'menu' || state === 'finished') return; // Блокируем обновления в меню и финале
+// Загрузка уровней из файлов (перенесено сюда, чтобы не дублировать в engine)
+async function loadLevelsFromFiles() {
+  try {
+    const response = await fetch('./levels/index.json');
+    const list = await response.json();
+    LEVELS = await Promise.all(list.map(async (file) => {
+      const resp = await fetch(`./levels/${file}`);
+      return await resp.json();
+    }));
+  } catch (e) { console.error('Ошибка загрузки уровней:', e); }
+}
+
+// ============ ИГРОВОЙ ЦИКЛ ============
+function gameLoop(t) {
+  if (!lastTime) lastTime = t;
+  let dt = (t - lastTime) / 1000;
+  lastTime = t;
+  dt = Math.min(dt, 0.1);
+
+  updateLogic(dt);
+  renderScene();
+  requestAnimationFrame(gameLoop);
+}
+
+function updateLogic(dt) {
+  if (state === 'menu' || state === 'finished') return;
+
+  window.animTime = animTime; // Для цепных взрывов в engine
   animTime += dt;
 
   if (state === 'won' && winTimer > 0) {
     winTimer -= dt;
     if (winTimer <= 0) {
-      if (state === 'tutorial') {
-        loadTutorialLevel(tutorialIndex + 1);
-      } else {
-        nextLevel();
-      }
+      sceneManager.nextLevel();
       return;
     }
   }
 
-  updateButtonsAndDoors();
+  updateButtonsAndDoors(world);
 
+  // Игрок
   const p = world.player;
   if (p.moveT < 1) {
     p.moveT = Math.min(1, p.moveT + dt / Math.max(0.0001, p.moveDur));
@@ -660,9 +199,22 @@ function updateVisuals(dt) {
 
   if (p.moveT >= 1 && p.angleT >= 1 && (state === 'playing' || state === 'tutorial')) {
     const dir = readHeldDirection();
-    if (dir) tryMovePlayer(dir[0], dir[1]);
+    if (dir) {
+      const result = tryMovePlayer(world, dir[0], dir[1], state);
+
+      // Обновляем состояние, если движение привело к победе или поражению
+      if (result && result.newState) {
+        state = result.newState;
+      }
+
+      // При победе ставим таймер на 2 секунды перед следующим уровнем
+      if (state === 'won') {
+        winTimer = 2.0;
+      }
+    }
   }
 
+  // Камни
   for (const s of world.stones) {
     if (s.moveT < 1) {
       s.moveT = Math.min(1, s.moveT + dt / Math.max(0.0001, s.moveDur));
@@ -675,14 +227,14 @@ function updateVisuals(dt) {
     }
   }
 
+  // Враги
   for (const e of world.enemies) {
     if (!e.alive) continue;
     if (e.moveT < 1) {
       e.moveT = Math.min(1, e.moveT + dt / Math.max(0.0001, e.moveDur));
       if (e.moveT >= 1) {
-        if (e.pending) finishEnemyMove(e);
-        e.vx = e.x; e.vy = e.y;
-        e.fromX = e.x; e.fromY = e.y;
+        state = finishEnemyMove(world, e, state);
+        e.vx = e.x; e.vy = e.y; e.fromX = e.x; e.fromY = e.y;
       } else {
         const tx = e.pending ? e.pending.x : e.x;
         const ty = e.pending ? e.pending.y : e.y;
@@ -691,283 +243,117 @@ function updateVisuals(dt) {
       }
     }
     updateAngle(e, dt);
-    if (e.moveT >= 1 && e.angleT >= 1 && (state === 'playing' || state === 'tutorial')) stepEnemy(e);
+    if (e.moveT >= 1 && e.angleT >= 1 && (state === 'playing' || state === 'tutorial')) stepEnemy(world, e);
   }
 
+  // Эффекты и мины
   for (const fx of world.effects) fx.t += dt / fx.dur;
   world.effects = world.effects.filter(fx => fx.t < 1);
-
-  const pending = world.mines.filter(m =>
-    m.pendingExplode && !m.exploded && animTime >= m.explodeAt
-  );
-  for (const m of pending) explode(m);
+  const pending = world.mines.filter(m => m.pendingExplode && !m.exploded && animTime >= m.explodeAt);
+  for (const m of pending) state = explode(world, m, state);
 }
 
-function loop(t) {
-  if (!lastTime) lastTime = t;
-  let dt = (t - lastTime) / 1000;
-  lastTime = t;
-  dt = Math.min(dt, 0.1);
-  updateVisuals(dt);
-  render();
-  requestAnimationFrame(loop);
-}
-
-// ============ РЕНДЕР ============
-function resizeCanvas() {
-  if (!world) return;
-  let w = world.w * TILE;
-  let h = world.h * TILE;
-  const MIN_W = 640;
-  const MIN_H = 480;
-  canvas.width = Math.max(w, MIN_W);
-  canvas.height = Math.max(h, MIN_H);
-  ctx.imageSmoothingEnabled = false;
-}
-
-function drawAgent(px, py, radius, color) {
-  ctx.fillStyle = color;
-  ctx.beginPath(); ctx.arc(px, py, radius, 0, Math.PI*2); ctx.fill();
-}
-function drawSprite(name, cellX, cellY, angle, fallbackColor, fallbackRadius, extraSpin) {
-  const img = SPRITES[name];
-  const cx = cellX*TILE + TILE/2;
-  const cy = cellY*TILE + TILE/2;
-  if (!img) { drawAgent(cx, cy, fallbackRadius, fallbackColor); return; }
-  const a = (angle || 0) + (extraSpin || 0);
-  ctx.save();
-  ctx.translate(cx, cy);
-  if (a) ctx.rotate(a);
-  ctx.drawImage(img, -TILE/2, -TILE/2, TILE, TILE);
-  ctx.restore();
-}
-
-function pickCrabSprite(e) {
-  if (e.clawSide === 'right') return 'crabRight';
-  if (e.clawSide === 'left')  return 'crabLeft';
-  return 'crab';
-}
-function pickWeedSprite(x, y) {
-  const phase = (x + y) * WEED_PHASE_STEP;
-  const frame = Math.floor((animTime + phase) / WEED_FRAME_DUR) % 2;
-  const name = frame === 0 ? 'weed1' : 'weed2';
-  if (SPRITES[name]) return name;
-  if (SPRITES[frame === 0 ? 'weed2' : 'weed1']) return frame === 0 ? 'weed2' : 'weed1';
-  return name;
-}
-function pickJellySprite() {
-  const frame = Math.floor(animTime / JELLY_FRAME_DUR) % 2;
-  const name = frame === 0 ? 'jellyfish1' : 'jellyfish2';
-  if (SPRITES[name]) return name;
-  if (SPRITES[frame === 0 ? 'jellyfish2' : 'jellyfish1']) return frame === 0 ? 'jellyfish2' : 'jellyfish1';
-  return name;
-}
-function pickBigBombSprite() {
-  const frame = Math.floor(animTime / BIG_BOMB_FRAME_DUR) % 2;
-  const name = frame === 0 ? 'bigBomb1' : 'bigBomb2';
-  if (SPRITES[name]) return name;
-  if (SPRITES[frame === 0 ? 'bigBomb2' : 'bigBomb1']) return frame === 0 ? 'bigBomb2' : 'bigBomb1';
-  return name;
-}
-
-function drawExplosion(fx) {
-  const cx = fx.x * TILE + TILE/2;
-  const cy = fx.y * TILE + TILE/2;
-  const t = fx.t;
-  const maxR = TILE * 0.95;
-  const r = maxR * Math.sqrt(t);
-  const alpha = 1 - t;
-
-  ctx.strokeStyle = `rgba(255,200,80,${alpha})`;
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI*2);
-  ctx.stroke();
-
-  if (t < 0.5) {
-    const flashAlpha = (0.5 - t) * 2;
-    const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, r * 0.9);
-    grad.addColorStop(0,   `rgba(255,255,220,${flashAlpha})`);
-    grad.addColorStop(0.5, `rgba(255,200,80,${flashAlpha * 0.7})`);
-    grad.addColorStop(1,   `rgba(255,80,40,0)`);
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r * 0.9, 0, Math.PI*2);
-    ctx.fill();
+function readHeldDirection() {
+  if (lastDirKey && keys[lastDirKey]) {
+    const m = DIRMAP[lastDirKey];
+    if (m) return m;
   }
-
-  if (t > 0.1 && t < 0.7) {
-    const rayAlpha = (1 - Math.abs(t - 0.4) / 0.3) * alpha;
-    ctx.strokeStyle = `rgba(255,150,50,${rayAlpha})`;
-    ctx.lineWidth = 2;
-    for (let i = 0; i < 6; i++) {
-      const ang = (i / 6) * Math.PI * 2 + t * 2;
-      const r1 = r * 0.6;
-      const r2 = r * 1.1;
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1);
-      ctx.lineTo(cx + Math.cos(ang) * r2, cy + Math.sin(ang) * r2);
-      ctx.stroke();
-    }
-  }
+  for (const k in keys) if (keys[k] && DIRMAP[k]) return DIRMAP[k];
+  return null;
 }
+function lerp(a, b, t) { return a + (b - a) * t; }
 
-function render() {
-  if (!world) return;
-
+// ============ ОТРИСОВКА СЦЕНЫ ============
+function renderScene() {
   ctx.fillStyle = '#1b2430';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  const offsetX = (canvas.width - world.w * TILE) / 2;
-  const offsetY = (canvas.height - world.h * TILE) / 2;
+  if (world) renderWorld(ctx, world, animTime, state);
 
-  ctx.save();
-  ctx.translate(offsetX, offsetY);
+  // UI Оверлеи
+  if (state === 'menu') drawMenuUI();
+  else if (state !== 'playing' && state !== 'tutorial') drawGameOverlay();
 
-  // --- ОТРИСОВКА УРОВНЯ ---
-  ctx.fillStyle = COLOR_FLOOR;
-  ctx.fillRect(0, 0, world.w * TILE, world.h * TILE);
+  updateHUD();
+}
 
-  for (let y = 0; y < world.h; y++) {
-    for (let x = 0; x < world.w; x++) {
-      const t = tileAt(x, y);
-      if (t === '#')      drawSprite('wall', x, y, 0, COLOR_WALL, TILE*0.5);
-      else if (t === '~') drawSprite(pickWeedSprite(x, y), x, y, 0, COLOR_WEED, TILE*0.4);
-      else if (t === '*') drawSprite(pickJellySprite(), x, y, 0, COLOR_JELLY_FB, TILE*0.26);
-    }
-  }
+function drawMenuUI() {
+  ctx.fillStyle = 'rgba(10, 15, 20, 0.92)';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const menuW = 400, menuH = 300;
+  const mx = (canvas.width - menuW) / 2, my = (canvas.height - menuH) / 2;
 
-  for (const b of world.buttons) drawSprite('button', b.x, b.y, 0, COLOR_BTN, TILE*0.3);
-  for (const d of world.doors) {
-    let spr, color;
-    if (d.broken)      { spr = 'doorBroken'; color = COLOR_DOOR_OP; }
-    else if (d.open)   { spr = 'doorOpen';   color = COLOR_DOOR_OP; }
-    else               { spr = 'doorClosed'; color = COLOR_DOOR_CL; }
-    if (spr === 'doorBroken' && !SPRITES['doorBroken']) spr = 'doorOpen';
-    drawSprite(spr, d.x, d.y, 0, color, TILE*0.45);
-  }
+  ctx.strokeStyle = '#4fd1ff'; ctx.lineWidth = 4;
+  ctx.strokeRect(mx, my, menuW, menuH);
+  ctx.fillStyle = '#1b2430'; ctx.fillRect(mx + 2, my + 2, menuW - 4, menuH - 4);
 
-  for (const m of world.mines) {
-    if (m.radius === 1) drawSprite(pickBigBombSprite(), m.x, m.y, 0, COLOR_MINE, TILE*0.4);
-    else drawSprite('bomb', m.x, m.y, 0, COLOR_MINE, TILE*0.3);
-  }
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#4fd1ff'; ctx.font = 'bold 32px monospace';
+  ctx.fillText('РЫБКА И КРАБ', canvas.width/2, my + 60);
+  ctx.fillStyle = '#dde'; ctx.font = '16px monospace';
+  ctx.fillText('Головоломка в стиле Boulder Dash', canvas.width/2, my + 90);
 
-  for (const s of world.stones) {
-    const vx = Math.round(s.vx);
-    const vy = Math.round(s.vy);
-    const onButton = world.buttons.some(b => b.x === vx && b.y === vy);
-    let spr = onButton ? 'stoneOnButton' : 'stone';
-    if (!SPRITES[spr]) spr = 'stone';
-    drawSprite(spr, s.vx, s.vy, 0, COLOR_STONE_FB, TILE*0.4, s.spinAngle);
-  }
+  const btnW = 220, btnH = 40, startX = (canvas.width - btnW) / 2;
 
-  if (state !== 'dead') {
-    drawSprite('player', world.player.vx, world.player.vy, world.player.angle || 0, '#ffd24a', TILE*0.32);
-  }
+  // Кнопка Играть
+  ctx.fillStyle = '#2c4055'; ctx.fillRect(startX, my + 140, btnW, btnH);
+  ctx.strokeStyle = '#4fd1ff'; ctx.lineWidth = 2; ctx.strokeRect(startX, my + 140, btnW, btnH);
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 18px monospace';
+  ctx.fillText('[ENTER] Играть', canvas.width/2, my + 167);
 
-  for (const e of world.enemies) {
-    if (!e.alive) continue;
-    const spr = pickCrabSprite(e);
-    drawSprite(spr, e.vx, e.vy, e.angle || 0, COLOR_CRAB_FB, TILE*0.32);
-  }
+  // Кнопка Обучение
+  ctx.fillStyle = '#2c4055'; ctx.fillRect(startX, my + 200, btnW, btnH);
+  ctx.strokeStyle = '#ffd24a'; ctx.strokeRect(startX, my + 200, btnW, btnH);
+  ctx.fillStyle = '#fff';
+  ctx.fillText('[T] Обучение', canvas.width/2, my + 227);
 
-  for (const fx of world.effects) drawExplosion(fx);
-  ctx.restore();
+  ctx.font = '12px monospace'; ctx.fillStyle = '#789';
+  ctx.fillText('Стрелки/WASD — движение | R — рестарт | M — меню', canvas.width/2, canvas.height - 20);
+}
 
-  // --- ИНТЕРФЕЙС И МЕНЮ ---
-  if (state === 'menu') {
-    ctx.fillStyle = 'rgba(10, 15, 20, 0.92)';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+function drawGameOverlay() {
+  ctx.fillStyle = 'rgba(0,0,0,0.65)';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
 
-    const menuW = 400;
-    const menuH = 300;
-    const mx = (canvas.width - menuW) / 2;
-    const my = (canvas.height - menuH) / 2;
-
-    ctx.strokeStyle = '#4fd1ff';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(mx, my, menuW, menuH);
-
-    ctx.fillStyle = '#1b2430';
-    ctx.fillRect(mx + 2, my + 2, menuW - 4, menuH - 4);
-
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#4fd1ff';
+  if (state === 'finished') {
     ctx.font = 'bold 32px monospace';
-    ctx.fillText('РЫБКА И КРАБ', canvas.width/2, my + 60);
-
-    ctx.fillStyle = '#dde';
-    ctx.font = '16px monospace';
-    ctx.fillText('Головоломка в стиле Boulder Dash', canvas.width/2, my + 90);
-
-    const btnW = 220;
-    const btnH = 40;
-    const startX = (canvas.width - btnW) / 2;
-
-    ctx.fillStyle = '#2c4055';
-    ctx.fillRect(startX, my + 140, btnW, btnH);
-    ctx.strokeStyle = '#4fd1ff';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(startX, my + 140, btnW, btnH);
-    ctx.fillStyle = '#fff';
-    ctx.font = 'bold 18px monospace';
-    ctx.fillText('[ENTER] Играть', canvas.width/2, my + 167);
-
-    ctx.fillStyle = '#2c4055';
-    ctx.fillRect(startX, my + 200, btnW, btnH);
-    ctx.strokeStyle = '#ffd24a';
-    ctx.strokeRect(startX, my + 200, btnW, btnH);
-    ctx.fillStyle = '#fff';
-    ctx.fillText('[T] Обучение', canvas.width/2, my + 227);
-
-    ctx.font = '12px monospace';
-    ctx.fillStyle = '#789';
-    ctx.fillText('Стрелки/WASD — движение | R — рестарт | M — меню', canvas.width/2, canvas.height - 20);
-  }
-   else if (state !== 'playing' && state !== 'tutorial') {
-    ctx.fillStyle = 'rgba(0,0,0,0.65)';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
-
-    if (state === 'finished') {
-      // Экран полного прохождения
-      ctx.font = 'bold 32px monospace';
-      ctx.fillText('ПОЗДРАВЛЯЕМ!', canvas.width/2, canvas.height/2 - 40);
-
-      ctx.font = '20px monospace';
-      ctx.fillText('Вы прошли все уровни!', canvas.width/2, canvas.height/2);
-
-      ctx.font = '16px monospace';
-      ctx.fillStyle = '#4fd1ff';
-      ctx.fillText('Нажмите M для возврата в меню', canvas.width/2, canvas.height/2 + 40);
-    }
-    else {
-      // Обычные экраны смерти/победы на уровне
-      ctx.font = 'bold 28px monospace';
-      let title = '';
-      if (state === 'dead')      title = 'Вы погибли';
-      if (state === 'won')       title = 'Победа!';
-      if (state === 'lost_goal') title = 'Не хватает медуз!';
-      ctx.fillText(title, canvas.width/2, canvas.height/2 - 20);
-
-      ctx.font = '16px monospace';
-      const hint = state === 'won'
-        ? `следующий уровень через ${Math.max(0, winTimer).toFixed(1)} с (или ])`
-        : 'R — рестарт, [ / ] — уровень, M — меню';
-      ctx.fillText(hint, canvas.width/2, canvas.height/2 + 16);
-    }
-  }
-
-  // Статус-бар (HUD)
-  const infoEl = document.getElementById('info');
-  if (state === 'menu') {
-    infoEl.textContent = '';
-  } else if (state === 'tutorial') {
-    const currentTutorial = TUTORIAL_LEVELS[tutorialIndex];
-    infoEl.textContent = `Обучение ${tutorialIndex + 1}/${TUTORIAL_LEVELS.length}: ${currentTutorial.hint}`;
+    ctx.fillText('ПОЗДРАВЛЯЕМ!', canvas.width/2, canvas.height/2 - 40);
+    ctx.font = '20px monospace';
+    ctx.fillText('Вы прошли все уровни!', canvas.width/2, canvas.height/2);
+    ctx.font = '16px monospace'; ctx.fillStyle = '#4fd1ff';
+    ctx.fillText('Нажмите M для возврата в меню', canvas.width/2, canvas.height/2 + 40);
   } else {
-    infoEl.textContent = `Уровень ${levelIndex+1}/${LEVELS.length} | Медузы: ${world.collected}/${world.goal} | На карте: ${world.jellyfish.size}`;
+    ctx.font = 'bold 28px monospace';
+    let title = '';
+    if (state === 'dead') title = 'Вы погибли';
+    if (state === 'won') title = 'Победа!';
+    if (state === 'lost_goal') title = 'Не хватает медуз!';
+    ctx.fillText(title, canvas.width/2, canvas.height/2 - 20);
+
+    ctx.font = '16px monospace';
+    const hint = state === 'won' ? `Дальше через ${Math.max(0, winTimer).toFixed(1)} с` : 'R — рестарт, M — меню';
+    ctx.fillText(hint, canvas.width/2, canvas.height/2 + 16);
   }
+}
+
+function updateHUD() {
+  const infoEl = document.getElementById('info');
+  if (state === 'menu') infoEl.textContent = '';
+  else if (state === 'tutorial') {
+    const current = TUTORIAL_LEVELS[tutorialIndex];
+    infoEl.textContent = `Обучение ${tutorialIndex + 1}/${TUTORIAL_LEVELS.length}: ${current.hint}`;
+  } else if (state !== 'finished') {
+    infoEl.textContent = `Уровень ${levelIndex+1}/${LEVELS.length} | Медузы: ${world.collected}/${world.goal}`;
+  }
+}
+
+function resizeCanvas() {
+  if (!world) return;
+  let w = world.w * TILE, h = world.h * TILE;
+  canvas.width = Math.max(w, 640);
+  canvas.height = Math.max(h, 480);
+  ctx.imageSmoothingEnabled = false;
 }
 
 // ============ ВВОД ============
@@ -976,54 +362,19 @@ const DIRMAP = {
   'w':[0,-1], 's':[0,1], 'a':[-1,0], 'd':[1,0],
   'ц':[0,-1], 'ы':[0,1], 'ф':[-1,0], 'в':[1,0],
 };
+
 document.addEventListener('keydown', ev => {
   if (state === 'menu') {
-    if (ev.key === 'Enter') {
-      ev.preventDefault();
-      ev.stopPropagation();
-      tutorialIndex = -1;
-      levelIndex = 0;
-      state = 'playing';
-      loadLevel(0);
-      return;
-    }
-    if (ev.key === 't' || ev.key === 'T' || ev.key === 'е' || ev.key === 'Е') {
-      startTutorial();
-      return;
-    }
+    if (ev.key === 'Enter') { ev.preventDefault(); sceneManager.startGame(); return; }
+    if (['t','T','е','Е'].includes(ev.key)) { sceneManager.startTutorial(); return; }
     return;
   }
 
-  if (ev.key === 'm' || ev.key === 'M' || ev.key === 'ь' || ev.key === 'Ь') {
-    state = 'menu';
-    return;
-  }
+  if (['m','M','ь','Ь'].includes(ev.key)) { state = 'menu'; return; }
+  if (['r','R','к','К'].includes(ev.key)) { sceneManager.restartLevel(); return; }
 
-  if (ev.key === 'r' || ev.key === 'R' || ev.key === 'к' || ev.key === 'К') {
-    if (state === 'tutorial') loadTutorialLevel(tutorialIndex);
-    else restartLevel();
-    return;
-  }
-
-  if (ev.key === ']' || ev.key === 'ъ' || ev.key === 'Ъ') {
-    if (tutorialIndex >= 0 && tutorialIndex < TUTORIAL_LEVELS.length) {
-      if (tutorialIndex === TUTORIAL_LEVELS.length - 1) state = 'menu';
-      else loadTutorialLevel(tutorialIndex + 1);
-    } else {
-      nextLevel();
-    }
-    return;
-  }
-
-  if (ev.key === '[' || ev.key === 'х' || ev.key === 'Х') {
-    if (tutorialIndex >= 0 && tutorialIndex < TUTORIAL_LEVELS.length) {
-      if (tutorialIndex > 0) loadTutorialLevel(tutorialIndex - 1);
-      else state = 'menu';
-    } else {
-      prevLevel();
-    }
-    return;
-  }
+  if (['[','х','Х'].includes(ev.key)) { sceneManager.prevLevel(); return; }
+  if ([']','ъ','Ъ'].includes(ev.key)) { sceneManager.nextLevel(); return; }
 
   if (state === 'playing' || state === 'tutorial') {
     if (DIRMAP[ev.key]) {
@@ -1041,41 +392,8 @@ document.addEventListener('keyup', ev => {
   }
 });
 
-window.addEventListener('load', async () => {
-  canvas = document.getElementById('cv');
-  ctx = canvas.getContext('2d');
-  ctx.imageSmoothingEnabled = false;
-
-  canvas.width = 640;
-  canvas.height = 480;
-  ctx.fillStyle = '#1b2430';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  loadSprites();
-  await loadLevels();
-
-  levelIndex = 0;
-  tutorialIndex = -1;
-  state = 'menu';
-
-  if (LEVELS.length > 0) {
-    const def = LEVELS[0];
-    world = parseLevel(def);
-    world.goal = Math.min(def.goal ?? world.totalJelly, world.totalJelly);
-    initVisual(world.player);
-    initAngle(world.player, world.player.dir ?? 0, FISH_SPRITE_FACING);
-    for (const e of world.enemies) {
-      initVisual(e);
-      initAngle(e, e.dir, e.kind === 'patrol' ? CRAB_PATROL_FACING : CRAB_SPRITE_FACING);
-      e.moveT = 1;
-    }
-    for (const s of world.stones) initVisual(s);
-    updateButtonsAndDoors();
-  }
-
-  resizeCanvas();
-  requestAnimationFrame(loop);
-});
+// Запуск
+window.addEventListener('load', sceneManager.init);
 </script>
 </body>
 </html>

@@ -2,56 +2,127 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<title>Рыбка и Краб — прототип</title>
+<title>Рыбка и Краб — Прототип</title>
 <style>
-  body { margin:0; background:#1b2430; color:#dde; font-family:monospace;
-         display:flex; flex-direction:column; align-items:center; }
-  canvas { margin-top:16px; image-rendering:pixelated; border:2px solid #334; }
-  #hud { margin-top:8px; font-size:14px; display:flex; gap:8px; align-items:center; }
-  #hud button { font-family:monospace; }
+  body { margin:0; background:#1b2430; color:#dde; font-family:monospace; overflow:hidden; }
+
+  /* === ИГРА === */
+  #game-container { display:flex; flex-direction:column; align-items:center; width:100%; height:100vh; justify-content:center; }
+  canvas#cv { image-rendering:pixelated; border:2px solid #334; box-shadow:0 0 20px rgba(0,0,0,0.5); }
+  #hud { margin-top:8px; font-size:14px; display:flex; gap:8px; align-items:center; position:absolute; bottom:20px; z-index:5; }
+  #hud button { font-family:monospace; padding:4px 8px; background:#2c4055; color:#dde; border:1px solid #4fd1ff; cursor:pointer; }
+  #hud button:hover { background:#3a5068; }
+
+  /* === РЕДАКТОР === */
+  #editor-ui { display:none; position:fixed; top:0; left:0; width:100vw; height:100vh; background:#1b2430; z-index:9999; }
+  .editor-layout { display:flex; height:100%; gap:12px; padding:12px; box-sizing:border-box; }
+
+  #palette {
+    width:240px; overflow-y:auto; display:flex; flex-direction:column; gap:4px;
+    background:#223040; padding:10px; border-radius:8px; height:calc(100vh - 60px);
+  }
+  #palette h3 { margin:6px 0 4px; font-size:13px; color:#9cf; text-transform:uppercase; letter-spacing:1px; }
+
+  .tile-btn {
+    display:flex !important; align-items:center !important; gap:8px !important;
+    padding:6px 8px !important; border:1px solid #334; border-radius:4px;
+    background:#2c4055 !important; color:#dde !important; cursor:pointer;
+    width:100% !important; font-family:monospace; margin-bottom:4px; min-height:28px;
+  }
+  .tile-btn:hover { background:#3a5068 !important; }
+  .tile-btn.active { border-color:#4fd1ff !important; background:#4a6075 !important; }
+
+  .tile-swatch {
+    width:16px !important; height:16px !important; border:1px solid #556;
+    image-rendering:pixelated; background:#16202a !important; display:block !important; flex-shrink:0 !important;
+  }
+
+  #editor-center { flex:1; display:flex; flex-direction:column; gap:8px; overflow:hidden; }
+  #editor-toolbar { display:flex; gap:8px; align-items:center; padding-bottom:8px; flex-wrap:wrap; }
+
+  #boardWrap {
+    position:relative; overflow:auto; border:1px solid #334; background:#16202a;
+    flex:1; display:flex; justify-content:center; align-items:center; border-radius:4px;
+  }
+  #board { display:block; cursor:crosshair; image-rendering:pixelated; box-shadow:0 0 10px rgba(0,0,0,0.5); }
+
+  #editor-right { width:280px; display:flex; flex-direction:column; gap:8px; }
+  .big-btn {
+    padding:6px 10px; background:#2c4055; color:#dde; border:1px solid #4fd1ff;
+    cursor:pointer; font-family:monospace; border-radius:4px; white-space:nowrap;
+  }
+  .big-btn:hover { background:#3a5068; }
+  .big-btn.green { border-color:#3fbf5f; }
+
+  input[type=number] {
+    width:45px; background:#223040; color:#dde; border:1px solid #445;
+    padding:4px; font-family:monospace; border-radius:3px; text-align:center;
+  }
 </style>
-<!-- Подключаем наш выделенный движок -->
 <script src="engine.js"></script>
 </head>
 <body>
-<canvas id="cv"></canvas>
-<div id="hud">
-  <button onclick="sceneManager.prevLevel()" tabindex="-1">◀ Уровень</button>
-  <span id="info"></span>
-  <button onclick="sceneManager.nextLevel()" tabindex="-1">Уровень ▶</button>
-  <button onclick="sceneManager.restartLevel()" tabindex="-1">Рестарт (R)</button>
+
+<!-- ИГРОВОЙ ИНТЕРФЕЙС -->
+<div id="game-container">
+  <canvas id="cv"></canvas>
+  <div id="hud">
+    <button onclick="sceneManager.prevLevel()" tabindex="-1">◀</button>
+    <span id="info"></span>
+    <button onclick="sceneManager.nextLevel()" tabindex="-1">▶</button>
+    <button onclick="sceneManager.restartLevel()" tabindex="-1">R</button>
+  </div>
 </div>
+
+<!-- ИНТЕРФЕЙС РЕДАКТОРА -->
+<div id="editor-ui">
+  <div class="editor-layout">
+    <div id="palette"></div>
+
+    <div id="editor-center">
+      <div id="editor-toolbar">
+        <button class="big-btn" onclick="sceneManager.exitEditor()">❌ Выход</button>
+        <label style="color:#9cf; font-size:12px;">Размер:</label>
+        <input type="number" id="ed-w" value="15" min="5" max="40">
+        <span style="color:#789;">x</span>
+        <input type="number" id="ed-h" value="10" min="5" max="30">
+        <button class="big-btn" onclick="editor.resizeGrid()">Применить</button>
+        <button class="big-btn" onclick="editor.newLevel()">📄 Новый</button>
+        <button class="big-btn" onclick="editor.saveLevel()">💾 Сохранить</button>
+        <button class="big-btn green" onclick="editor.testLevel()">▶ Тест</button>
+      </div>
+      <div id="boardWrap">
+        <canvas id="board"></canvas>
+      </div>
+    </div>
+
+    <div id="editor-right">
+      <h3 style="color:#9cf; margin:0;">Свойства</h3>
+      <div id="editor-props" style="font-size:12px; color:#cde; line-height:1.5;">
+        ЛКМ — поставить<br>ПКМ — стереть<br><br>
+        Выберите элемент в палитре слева.
+      </div>
+    </div>
+  </div>
+</div>
+
 <script>
-// ============ ГЛОБАЛЬНОЕ СОСТОЯНИЕ ПРИЛОЖЕНИЯ ============
+// ============ ГЛОБАЛЬНОЕ СОСТОЯНИЕ ============
 let EPISODES = [];
-let currentEpisodeIndex = 0; // Индекс текущего эпизода (пока 0)
-let levelIndex = 0;          // Индекс уровня внутри эпизода
+let currentEpisodeIndex = 0;
+let levelIndex = 0;
 let tutorialIndex = -1;
-//
+let wasInEditor = false;
+
 const TUTORIAL_LEVELS = [
-  {
-    id: 't1', ascii: `##########\n#        #\n#   *    #\n#   @    #\n#        #\n##########`, enemies: [], goal: 1, hint: "Используй стрелки или WASD. Собери медузу!"
-  },
-  {
-    id: 't2', ascii: `##########\n#        #\n#  O     #\n#  @     #\n#        #\n##########`, enemies: [], goal: 0, hint: "Камни (O) можно толкать. Попробуй сдвинуть камень."
-  },
-  {
-    id: 't3', ascii: `##########\n#        #\n#  >     #\n#  @     #\n#        #\n##########`, enemies: [{ x: 2, y: 2, kind: 'patrol', dir: 'right' }], goal: 0, hint: "Краб-патруль (>) ходит по прямой."
-  },
-  {
-    id: 't4', ascii: `##########\n#        #\n#  L     #\n#  @     #\n#        #\n##########`, enemies: [{ x: 2, y: 2, kind: 'claw', clawSide: 'left', dir: 'up' }], goal: 0, hint: "Краб с клешнёй (L) любит поворачивать в её сторону."
-  }
+  { id:'t1', ascii:`##########\n#        #\n#   *    #\n#   @    #\n#        #\n##########`, enemies:[], goal:1, hint:"Стрелки/WASD. Собери медузу!" },
+  { id:'t2', ascii:`##########\n#        #\n#  O     #\n#  @     #\n#        #\n##########`, enemies:[], goal:0, hint:"Толкай камни (O)." },
+  { id:'t3', ascii:`##########\n#        #\n#  >     #\n#  @     #\n#        #\n##########`, enemies:[{x:2,y:2,kind:'patrol',dir:'right'}], goal:0, hint:"Краб-патруль ходит прямо." },
+  { id:'t4', ascii:`##########\n#        #\n#  L     #\n#  @     #\n#        #\n##########`, enemies:[{x:2,y:2,kind:'claw',clawSide:'left',dir:'up'}], goal:0, hint:"Краб с клешнёй поворачивает." }
 ];
 
-// Переменные для игрового цикла
-let world;
-let state = 'menu'; // menu, playing, tutorial, won, lost_goal, dead, finished
-let canvas, ctx;
-let lastTime = 0;
-let animTime = 0;
-let winTimer = 0;
-const keys = {};
-let lastDirKey = null;
+let world, state='menu', canvas, ctx, lastTime=0, animTime=0, winTimer=0;
+const keys = {}; let lastDirKey = null;
 
 // ============ МЕНЕДЖЕР СЦЕН ============
 const sceneManager = {
@@ -59,55 +130,36 @@ const sceneManager = {
     canvas = document.getElementById('cv');
     ctx = canvas.getContext('2d');
     ctx.imageSmoothingEnabled = false;
-
-    // Начальный фон
     canvas.width = 640; canvas.height = 480;
-    ctx.fillStyle = '#1b2430';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     loadSprites();
     await loadEpisodes();
-
     state = 'menu';
     requestAnimationFrame(gameLoop);
   },
 
   startGame: () => {
-    tutorialIndex = -1;
-    levelIndex = 0;
-    if (EPISODES.length > 0 && EPISODES[0].levels.length > 0) {
-      sceneManager.loadMainLevel(0);
-    }
+    tutorialIndex = -1; levelIndex = 0;
+    if (EPISODES[0]?.levels?.length) sceneManager.loadMainLevel(0);
   },
 
-  startTutorial: () => {
-    levelIndex = 0;
-    tutorialIndex = 0;
-    sceneManager.loadTutorialStep(0);
-  },
+  startTutorial: () => { tutorialIndex = 0; sceneManager.loadTutorialStep(0); },
 
   loadMainLevel: (i) => {
-    const episode = EPISODES[currentEpisodeIndex];
-    if (!episode || !episode.levels[i]) return;
-
+    const ep = EPISODES[currentEpisodeIndex];
+    if (!ep || !ep.levels[i]) return;
     levelIndex = i;
-    const def = episode.levels[i];
-
-    world = parseLevel(def);
-    world.goal = Math.min(def.goal ?? world.totalJelly, world.totalJelly);
+    world = parseLevel(ep.levels[i]);
+    world.goal = Math.min(ep.levels[i].goal ?? world.totalJelly, world.totalJelly);
     state = 'playing';
     sceneManager.resetWorldVisuals();
   },
 
   loadTutorialStep: (idx) => {
-    if (idx < 0 || idx >= TUTORIAL_LEVELS.length) {
-      state = 'menu';
-      return;
-    }
+    if (idx < 0 || idx >= TUTORIAL_LEVELS.length) { state = 'menu'; return; }
     tutorialIndex = idx;
-    const def = TUTORIAL_LEVELS[idx];
-    world = parseLevel(def);
-    world.goal = def.goal;
+    world = parseLevel(TUTORIAL_LEVELS[idx]);
+    world.goal = TUTORIAL_LEVELS[idx].goal;
     state = 'tutorial';
     sceneManager.resetWorldVisuals();
   },
@@ -116,340 +168,554 @@ const sceneManager = {
     animTime = 0; winTimer = 0;
     for (const k in keys) delete keys[k];
     lastDirKey = null;
-
     initVisual(world.player);
-    initAngle(world.player, world.player.dir ?? 0, FISH_SPRITE_FACING);
-    for (const e of world.enemies) {
-      initVisual(e);
-      initAngle(e, e.dir, e.kind === 'patrol' ? CRAB_PATROL_FACING : CRAB_SPRITE_FACING);
+    initAngle(world.player, world.player.dir||0, FISH_SPRITE_FACING);
+    world.enemies.forEach(e => {
+      initVisual(e); initAngle(e, e.dir, e.kind==='patrol'?CRAB_PATROL_FACING:CRAB_SPRITE_FACING);
       e.moveT = 1;
-    }
-    for (const s of world.stones) initVisual(s);
+    });
+    world.stones.forEach(s => initVisual(s));
     updateButtonsAndDoors(world);
     resizeCanvas();
   },
 
   nextLevel: () => {
-    if (state === 'menu') { sceneManager.startGame(); return; }
-    if (tutorialIndex >= 0) {
-      sceneManager.loadTutorialStep(tutorialIndex + 1);
-    } else {
-      const episode = EPISODES[currentEpisodeIndex];
-      // Если есть следующий уровень в этом эпизоде
-      if (episode && levelIndex < episode.levels.length - 1) {
-        sceneManager.loadMainLevel(levelIndex + 1);
-      } else {
-        state = 'finished';
-      }
+    if (state==='menu') { sceneManager.startGame(); return; }
+    if (tutorialIndex>=0) sceneManager.loadTutorialStep(tutorialIndex+1);
+    else {
+      const ep = EPISODES[currentEpisodeIndex];
+      if (ep && levelIndex < ep.levels.length-1) sceneManager.loadMainLevel(levelIndex+1);
+      else state = 'finished';
     }
   },
 
   prevLevel: () => {
-    if (tutorialIndex >= 0) {
-      if (tutorialIndex > 0) sceneManager.loadTutorialStep(tutorialIndex - 1);
-      else state = 'menu';
-    } else {
-      if (levelIndex > 0) sceneManager.loadMainLevel(levelIndex - 1);
-    }
+    if (tutorialIndex>0) sceneManager.loadTutorialStep(tutorialIndex-1);
+    else if (tutorialIndex===0) state='menu';
+    else if (levelIndex>0) sceneManager.loadMainLevel(levelIndex-1);
   },
 
   restartLevel: () => {
-    if (tutorialIndex >= 0) sceneManager.loadTutorialStep(tutorialIndex);
+    if (tutorialIndex>=0) sceneManager.loadTutorialStep(tutorialIndex);
     else sceneManager.loadMainLevel(levelIndex);
+  },
+
+  openEditor: () => {
+    document.getElementById('editor-ui').style.display = 'block';
+    document.getElementById('hud').style.display = 'none';
+    state = 'editor';
+    if (!editor.canvas) editor.init();
+    else editor.draw();
+  },
+
+  exitEditor: () => {
+    document.getElementById('editor-ui').style.display = 'none';
+    document.getElementById('hud').style.display = 'flex';
+    state = 'menu';
+    wasInEditor = false;
   }
 };
 
+// ============ РЕДАКТОР ============
+const editor = {
+  W:15, H:10, grid:[], enemies:[], buttons:[], doors:[],
+  currentTile:'#', currentCrab:null, currentElem:null,
+  crabDir:'up', buttonId:1, doorId:1, doorOpen:false,
+  isDrawing:false, eraseMode:false,
+  canvas:null, ctx:null, CELL:32, RULER:24,
 
+  init: function() {
+    this.canvas = document.getElementById('board');
+    if (!this.canvas) return console.error('#board not found');
+    this.ctx = this.canvas.getContext('2d');
+    this.newLevel();
+
+    // Гарантируем, что DOM готов перед сборкой палитры
+    requestAnimationFrame(() => this.buildPalette());
+
+    this.canvas.addEventListener('mousedown', e => {
+      e.preventDefault(); this.isDrawing=true; this.eraseMode=(e.button===2); this.paint(e);
+    });
+    this.canvas.addEventListener('mousemove', e => { if(this.isDrawing) this.paint(e); });
+    document.addEventListener('mouseup', () => { this.isDrawing=false; this.eraseMode=false; });
+    this.canvas.addEventListener('contextmenu', e => e.preventDefault());
+  },
+
+  newLevel: function() {
+    this.grid = Array.from({length:this.H}, (_,y) =>
+      Array.from({length:this.W}, (_,x) => (x===0||y===0||x===this.W-1||y===this.H-1)?'#':'.'));
+    this.enemies=[]; this.buttons=[]; this.doors=[];
+    this.draw();
+  },
+
+  buildPalette: function() {
+    const pal = document.getElementById('palette');
+    if (!pal) return console.error('#palette not found');
+
+    // Полная очистка перед пересборкой
+    pal.innerHTML = '';
+
+    // === 1. ТАЙЛЫ ===
+    const h3Tiles = document.createElement('h3');
+    h3Tiles.textContent = 'Тайлы';
+    pal.appendChild(h3Tiles);
+
+    const tiles = [
+      {ch:'#',name:'Стена',sprite:'wall'}, {ch:'.',name:'Пол',sprite:null},
+      {ch:'*',name:'Медуза',sprite:'jellyfish1'}, {ch:'~',name:'Водоросли',sprite:'weed1'},
+      {ch:'O',name:'Камень',sprite:'stone'}, {ch:'x',name:'Мина',sprite:'bomb'},
+      {ch:'X',name:'Большая мина',sprite:'bigBomb1'}, {ch:'@',name:'Игрок',sprite:'player'}
+    ];
+
+    tiles.forEach(t => {
+      const btn = document.createElement('button');
+      btn.className = 'tile-btn' + (this.currentTile===t.ch && !this.currentCrab && !this.currentElem ? ' active' : '');
+
+      // Создаем Canvas для миниатюры
+      const sw = document.createElement('canvas');
+      sw.className='tile-swatch'; sw.width=16; sw.height=16;
+      const c = sw.getContext('2d');
+
+      // Фон миниатюры
+      c.fillStyle='#16202a'; c.fillRect(0,0,16,16);
+
+      // Рисуем спрайт ИЛИ заглушку
+      const img = t.sprite ? SPRITES[t.sprite] : null;
+      if (img && img.complete && img.naturalWidth > 0) {
+        const s = Math.min(16/img.width, 16/img.height);
+        c.drawImage(img, (16-img.width*s)/2, (16-img.height*s)/2, img.width*s, img.height*s);
+      } else {
+        // Цветная заглушка, если спрайта нет или он не загрузился
+        const colors = {'#':'#2a4a55','.':'#1a7a8a','@':'#ffd24a','*':'#4fd1ff','~':'#3fbf5f','O':'#8a7a5a','x':'#e04a4a','X':'#ff8a3a'};
+        c.fillStyle = colors[t.ch] || '#445';
+        c.fillRect(2,2,12,12);
+        // Символ поверх цвета
+        c.fillStyle='#fff'; c.font='bold 10px monospace';
+        c.textAlign='center'; c.textBaseline='middle';
+        c.fillText(t.ch, 8, 8);
+      }
+
+      const lbl = document.createElement('span');
+      lbl.textContent = t.name + (t.ch !== '.' && t.ch !== '#' ? ` (${t.ch})` : '');
+      btn.appendChild(sw); btn.appendChild(lbl);
+
+      btn.onclick = () => { this.currentTile=t.ch; this.currentCrab=null; this.currentElem=null; this.buildPalette(); };
+      pal.appendChild(btn);
+    });
+
+    // === 2. КРАБЫ ===
+    const h3Crabs = document.createElement('h3');
+    h3Crabs.textContent = 'Крабы';
+    pal.appendChild(h3Crabs);
+
+    ['patrol','claw-left','claw-right'].forEach(key => {
+      const sprName = key==='patrol'?'crab':key==='claw-left'?'crabLeft':'crabRight';
+      const btn = document.createElement('button');
+      btn.className = 'tile-btn' + (this.currentCrab===key?' active':'');
+
+      const sw = document.createElement('canvas'); sw.className='tile-swatch'; sw.width=16; sw.height=16;
+      const c = sw.getContext('2d'); c.fillStyle='#16202a'; c.fillRect(0,0,16,16);
+
+      const img = SPRITES[sprName];
+      if (img && img.complete && img.naturalWidth > 0) {
+        const s = Math.min(16/img.width, 16/img.height);
+        c.drawImage(img, (16-img.width*s)/2, (16-img.height*s)/2, img.width*s, img.height*s);
+      } else {
+        c.fillStyle='#e040fb'; c.fillRect(2,2,12,12);
+        c.fillStyle='#fff'; c.font='bold 10px monospace'; c.textAlign='center'; c.textBaseline='middle';
+        c.fillText('C', 8, 8);
+      }
+
+      const lbl=document.createElement('span'); lbl.textContent='Краб ('+key+')';
+      btn.appendChild(sw); btn.appendChild(lbl);
+      btn.onclick = () => { this.currentCrab=key; this.currentElem=null; this.buildPalette(); };
+      pal.appendChild(btn);
+    });
+
+    // === 3. ЭЛЕМЕНТЫ (Кнопки/Двери) ===
+    const h3Elems = document.createElement('h3');
+    h3Elems.textContent = 'Элементы';
+    pal.appendChild(h3Elems);
+
+    const createElemBtn = (type, label, spriteKey) => {
+      const btn = document.createElement('button');
+      btn.className = 'tile-btn' + (this.currentElem===type?' active':'');
+      const sw = document.createElement('canvas'); sw.className='tile-swatch'; sw.width=16; sw.height=16;
+      const c = sw.getContext('2d'); c.fillStyle='#16202a'; c.fillRect(0,0,16,16);
+
+      const img = SPRITES[spriteKey];
+      if (img && img.complete && img.naturalWidth > 0) {
+        const s = Math.min(16/img.width, 16/img.height);
+        c.drawImage(img, (16-img.width*s)/2, (16-img.height*s)/2, img.width*s, img.height*s);
+      } else {
+        c.fillStyle = type==='button' ? '#ffd24a' : '#c46a2a';
+        c.fillRect(2,2,12,12);
+      }
+
+      const lbl=document.createElement('span'); lbl.textContent=label;
+      btn.appendChild(sw); btn.appendChild(lbl);
+      btn.onclick = () => { this.currentElem=type; this.currentCrab=null; this.buildPalette(); };
+      pal.appendChild(btn);
+    };
+
+    createElemBtn('button', 'Кнопка', 'button');
+    createElemBtn('door', 'Дверь', 'doorClosed');
+  },
+
+  getCell: function(e) {
+    const r = this.canvas.getBoundingClientRect();
+    const x = Math.floor((e.clientX-r.left-this.RULER)/this.CELL);
+    const y = Math.floor((e.clientY-r.top-this.RULER)/this.CELL);
+    return (x>=0&&y>=0&&x<this.W&&y<this.H) ? {x,y} : null;
+  },
+
+  paint: function(e) {
+    const c = this.getCell(e); if (!c) return;
+    this.grid[c.y][c.x]='.';
+    this.enemies=this.enemies.filter(en=>en.x!==c.x||en.y!==c.y);
+    this.buttons=this.buttons.filter(b=>b.x!==c.x||b.y!==c.y);
+    this.doors=this.doors.filter(d=>d.x!==c.x||d.y!==c.y);
+
+    if (this.eraseMode) { this.draw(); return; }
+
+    if (this.currentCrab) {
+      const kind = this.currentCrab==='patrol'?'patrol':'claw';
+      const side = this.currentCrab==='claw-left'?'left':this.currentCrab==='claw-right'?'right':null;
+      this.enemies.push({x:c.x,y:c.y,kind,clawSide:side,dir:this.crabDir});
+    } else if (this.currentElem==='button') {
+      this.buttons.push({x:c.x,y:c.y,doorId:this.buttonId});
+    } else if (this.currentElem==='door') {
+      this.doors.push({x:c.x,y:c.y,doorId:this.doorId,open:this.doorOpen});
+    } else {
+      this.grid[c.y][c.x] = this.currentTile;
+    }
+    this.draw();
+  },
+
+  draw: function() {
+    if (!this.ctx) return;
+    const w=this.RULER+this.W*this.CELL, h=this.RULER+this.H*this.CELL;
+    this.canvas.width=w; this.canvas.height=h;
+    this.ctx.fillStyle='#16202a'; this.ctx.fillRect(0,0,w,h);
+
+    for(let y=0;y<this.H;y++) for(let x=0;x<this.W;x++) {
+      const px=this.RULER+x*this.CELL, py=this.RULER+y*this.CELL;
+      this.ctx.fillStyle='#1a7a8a'; this.ctx.fillRect(px,py,this.CELL,this.CELL);
+
+      const ch=this.grid[y][x];
+      const sprMap={'#':'wall','*':'jellyfish1','~':'weed1','O':'stone','x':'bomb','X':'bigBomb1','@':'player'};
+      const sn=sprMap[ch];
+      if (sn && SPRITES[sn]) {
+        const img=SPRITES[sn], s=Math.min(this.CELL/img.width,this.CELL/img.height);
+        this.ctx.drawImage(img, px+(this.CELL-img.width*s)/2, py+(this.CELL-img.height*s)/2, img.width*s, img.height*s);
+      }
+      this.ctx.strokeStyle='rgba(0,0,0,0.3)'; this.ctx.lineWidth=1; this.ctx.strokeRect(px,py,this.CELL,this.CELL);
+    }
+
+    // Элементы
+    this.buttons.forEach(b => {
+      if(SPRITES['button']) { const i=SPRITES['button'],s=Math.min(this.CELL/i.width,this.CELL/i.height);
+        this.ctx.drawImage(i,this.RULER+b.x*this.CELL+(this.CELL-i.width*s)/2,this.RULER+b.y*this.CELL+(this.CELL-i.height*s)/2,i.width*s,i.height*s); }
+    });
+    this.doors.forEach(d => {
+      const k=d.open?'doorOpen':'doorClosed';
+      if(SPRITES[k]) { const i=SPRITES[k],s=Math.min(this.CELL/i.width,this.CELL/i.height);
+        this.ctx.drawImage(i,this.RULER+d.x*this.CELL+(this.CELL-i.width*s)/2,this.RULER+d.y*this.CELL+(this.CELL-i.height*s)/2,i.width*s,i.height*s); }
+    });
+    this.enemies.forEach(e => {
+      const sn=e.clawSide==='left'?'crabLeft':e.clawSide==='right'?'crabRight':'crab';
+      if(SPRITES[sn]) {
+        const i=SPRITES[sn],s=Math.min(this.CELL/i.width,this.CELL/i.height);
+        const px=this.RULER+e.x*this.CELL+this.CELL/2, py=this.RULER+e.y*this.CELL+this.CELL/2;
+        this.ctx.save(); this.ctx.translate(px,py);
+        this.ctx.rotate({up:0,right:Math.PI/2,down:Math.PI,left:-Math.PI/2}[e.dir]||0);
+        this.ctx.drawImage(i,-i.width*s/2,-i.height*s/2,i.width*s,i.height*s);
+        this.ctx.restore();
+      }
+    });
+
+    // Линейки
+    this.ctx.fillStyle='#9cf'; this.ctx.font='10px monospace'; this.ctx.textAlign='center'; this.ctx.textBaseline='middle';
+    for(let x=0;x<this.W;x++) this.ctx.fillText(x,this.RULER+x*this.CELL+this.CELL/2,this.RULER/2+4);
+    for(let y=0;y<this.H;y++) this.ctx.fillText(y,this.RULER/2,this.RULER+y*this.CELL+this.CELL/2+3);
+  },
+
+  saveLevel: function() {
+    let ascii=""; for(let y=0;y<this.H;y++) ascii+=this.grid[y].join('')+"\n";
+    const data={ascii:ascii.trim(),enemies:this.enemies,buttons:this.buttons,doors:this.doors,goal:1};
+    const a=document.createElement('a');
+    a.href="data:text/json;charset=utf-8,"+encodeURIComponent(JSON.stringify(data,null,2));
+    a.download=`custom-level-${new Date().toISOString().slice(0,10)}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+  },
+
+  resizeGrid: function() {
+    const nW = Math.max(5, Math.min(40, parseInt(document.getElementById('ed-w').value) || 15));
+    const nH = Math.max(5, Math.min(30, parseInt(document.getElementById('ed-h').value) || 10));
+
+    document.getElementById('ed-w').value = nW;
+    document.getElementById('ed-h').value = nH;
+
+    // Полностью обнуляем всё под новые размеры
+    this.W = nW;
+    this.H = nH;
+    this.grid = Array.from({length: nH}, (_, y) =>
+      Array.from({length: nW}, (_, x) =>
+        (x === 0 || y === 0 || x === nW - 1 || y === nH - 1) ? '#' : '.'
+      )
+    );
+
+    // Очищаем все элементы, так как они могут оказаться вне новых границ
+    this.enemies = [];
+    this.buttons = [];
+    this.doors = [];
+
+    this.draw();
+  },
+
+  testLevel: function() {
+    // Проверяем, есть ли игрок на поле
+    let hasPlayer = false;
+    wasInEditor = true;
+    for (let y = 0; y < this.H; y++) {
+      for (let x = 0; x < this.W; x++) {
+        if (this.grid[y][x] === '@') hasPlayer = true;
+      }
+    }
+
+    if (!hasPlayer) {
+      alert("Ошибка: На поле нет игрока (@)! Поставь его перед тестом.");
+      return;
+    }
+
+    let ascii = "";
+    for (let y = 0; y < this.H; y++) ascii += this.grid[y].join('') + "\n";
+
+    const def = {
+      ascii: ascii.trim(),
+      enemies: JSON.parse(JSON.stringify(this.enemies)),
+      buttons: JSON.parse(JSON.stringify(this.buttons)),
+      doors: JSON.parse(JSON.stringify(this.doors)),
+      goal: 1
+    };
+
+    try {
+      world = parseLevel(def);
+      if (!world || !world.player) throw new Error("Уровень некорректен");
+
+      world.goal = 1;
+      state = 'playing';
+      sceneManager.resetWorldVisuals();
+
+      document.getElementById('editor-ui').style.display = 'none';
+      document.getElementById('hud').style.display = 'flex';
+    } catch (e) {
+      console.error("Ошибка запуска теста:", e);
+      alert("Не удалось запустить уровень: " + e.message);
+    }
+  }
+};
+
+// ============ ЗАГРУЗКА ЭПИЗОДОВ ============
 async function loadEpisodes() {
   try {
-    const episodeFolders = ["episode-1"];
-
-    EPISODES = await Promise.all(episodeFolders.map(async (folder) => {
+    EPISODES = await Promise.all(["episode-1"].map(async folder => {
       const resp = await fetch(`./levels/${folder}/index.json`);
-      const levelsData = await resp.json();
-
-      const levels = await Promise.all(levelsData.map(async (lvl) => {
-        // Поддержка двух форматов: простого списка и списка объектов
-        let fileName = "";
-
-        if (typeof lvl === 'string') {
-          fileName = lvl; // Если это просто строка "01.json"
-        } else if (lvl && lvl.file) {
-          fileName = lvl.file; // Если это объект { file: "01.json" }
-        } else {
-          console.error('Непонятный формат уровня в index.json:', lvl);
-          return null;
-        }
-
-        try {
-          const r = await fetch(`./levels/${folder}/${fileName}`);
-          if (!r.ok) throw new Error(`Файл ${fileName} не найден`);
-          return await r.json();
-        } catch (e) {
-          console.error(`Ошибка загрузки файла ${fileName}:`, e);
-          return null;
-        }
+      const meta = await resp.json();
+      const levels = await Promise.all(meta.map(async lvl => {
+        const fn = typeof lvl==='string' ? lvl : lvl?.file;
+        if (!fn) return null;
+        const r = await fetch(`./levels/${folder}/${fn}`);
+        return r.ok ? await r.json() : null;
       }));
-
-      // Возвращаем объект эпизода
-      return {
-        id: folder,
-        name: "Эпизод 1: Океан",
-        levels: levels.filter(l => l !== null), // Убираем уровни, которые не загрузились
-        meta: levelsData
-      };
-    })); // <-- Закрываем map и Promise.all для эпизодов
-
-    console.log('Эпизоды загружены:', EPISODES);
-  } catch (e) {
-    console.error('Ошибка загрузки эпизодов:', e);
-  }
+      return { id:folder, name:"Эпизод 1: Океан", levels:levels.filter(Boolean), meta };
+    }));
+    console.log('Эпизоды:', EPISODES);
+  } catch(e) { console.error('Ошибка загрузки:', e); }
 }
 
 // ============ ИГРОВОЙ ЦИКЛ ============
 function gameLoop(t) {
-  if (!lastTime) lastTime = t;
-  let dt = (t - lastTime) / 1000;
-  lastTime = t;
-  dt = Math.min(dt, 0.1);
-
-  updateLogic(dt);
-  renderScene();
+  if(!lastTime) lastTime=t;
+  const dt=Math.min((t-lastTime)/1000, 0.1); lastTime=t;
+  updateLogic(dt); renderScene();
   requestAnimationFrame(gameLoop);
 }
 
 function updateLogic(dt) {
-  if (state === 'menu' || state === 'finished') return;
+  if(state==='menu'||state==='finished'||state==='editor') return;
+  window.animTime=animTime; animTime+=dt;
 
-  window.animTime = animTime; // Для цепных взрывов в engine
-  animTime += dt;
-
-  if (state === 'won' && winTimer > 0) {
-    winTimer -= dt;
-    if (winTimer <= 0) {
-      sceneManager.nextLevel();
-      return;
+  if(state==='won'&&winTimer>0) {
+    winTimer-=dt;
+    if(winTimer<=0) {
+      // Проверяем флаг вместо DOM
+      if (wasInEditor) {
+         state = 'editor';
+         document.getElementById('editor-ui').style.display='block';
+         document.getElementById('hud').style.display='none';
+         editor.draw();
+         wasInEditor = false; // Сбрасываем после возврата
+      } else {
+         sceneManager.nextLevel();
+      }
     }
+    return;
   }
-
   updateButtonsAndDoors(world);
 
-  // Игрок
-  const p = world.player;
-  if (p.moveT < 1) {
-    p.moveT = Math.min(1, p.moveT + dt / Math.max(0.0001, p.moveDur));
-    if (p.moveT >= 1) { p.vx = p.x; p.vy = p.y; p.fromX = p.x; p.fromY = p.y; }
-    else { p.vx = lerp(p.fromX, p.x, p.moveT); p.vy = lerp(p.fromY, p.y, p.moveT); }
+  const p=world.player;
+  if(p.moveT<1) { p.moveT=Math.min(1,p.moveT+dt/Math.max(0.0001,p.moveDur));
+    if(p.moveT>=1){p.vx=p.x;p.vy=p.y;p.fromX=p.x;p.fromY=p.y;}
+    else{p.vx=lerp(p.fromX,p.x,p.moveT);p.vy=lerp(p.fromY,p.y,p.moveT);}
   }
-  updateAngle(p, dt);
+  updateAngle(p,dt);
 
-  if (p.moveT >= 1 && p.angleT >= 1 && (state === 'playing' || state === 'tutorial')) {
-    const dir = readHeldDirection();
-    if (dir) {
-      const result = tryMovePlayer(world, dir[0], dir[1], state);
-
-      // Обновляем состояние, если движение привело к победе или поражению
-      if (result && result.newState) {
-        state = result.newState;
-      }
-
-      // При победе ставим таймер на 2 секунды перед следующим уровнем
-      if (state === 'won') {
-        winTimer = 2.0;
-      }
+  if(p.moveT>=1&&p.angleT>=1&&(state==='playing'||state==='tutorial')) {
+    const dir=readHeldDirection();
+    if(dir) {
+      const res=tryMovePlayer(world,dir[0],dir[1],state);
+      if(res?.newState) state=res.newState;
+      if(state==='won') winTimer=2.0;
     }
   }
 
-  // Камни
-  for (const s of world.stones) {
-    if (s.moveT < 1) {
-      s.moveT = Math.min(1, s.moveT + dt / Math.max(0.0001, s.moveDur));
-      if (s.moveT >= 1) { s.vx = s.x; s.vy = s.y; s.fromX = s.x; s.fromY = s.y; }
-      else { s.vx = lerp(s.fromX, s.x, s.moveT); s.vy = lerp(s.fromY, s.y, s.moveT); }
+  world.stones.forEach(s => {
+    if(s.moveT<1){s.moveT=Math.min(1,s.moveT+dt/Math.max(0.0001,s.moveDur));
+      if(s.moveT>=1){s.vx=s.x;s.vy=s.y;s.fromX=s.x;s.fromY=s.y;}
+      else{s.vx=lerp(s.fromX,s.x,s.moveT);s.vy=lerp(s.fromY,s.y,s.moveT);}
     }
-    if (s.spinTarget !== undefined) {
-      if (s.moveT < 1) s.spinAngle = s.spinTarget * s.moveT;
-      else if (s.spinAngle !== 0) { s.spinAngle = 0; s.spinTarget = 0; }
-    }
-  }
+    if(s.spinTarget!==undefined){if(s.moveT<1)s.spinAngle=s.spinTarget*s.moveT;else if(s.spinAngle!==0){s.spinAngle=0;s.spinTarget=0;}}
+  });
 
-  // Враги
-  for (const e of world.enemies) {
-    if (!e.alive) continue;
-    if (e.moveT < 1) {
-      e.moveT = Math.min(1, e.moveT + dt / Math.max(0.0001, e.moveDur));
-      if (e.moveT >= 1) {
-        state = finishEnemyMove(world, e, state);
-        e.vx = e.x; e.vy = e.y; e.fromX = e.x; e.fromY = e.y;
-      } else {
-        const tx = e.pending ? e.pending.x : e.x;
-        const ty = e.pending ? e.pending.y : e.y;
-        e.vx = lerp(e.fromX, tx, e.moveT);
-        e.vy = lerp(e.fromY, ty, e.moveT);
-      }
+  world.enemies.forEach(e => {
+    if(!e.alive)return;
+    if(e.moveT<1){e.moveT=Math.min(1,e.moveT+dt/Math.max(0.0001,e.moveDur));
+      if(e.moveT>=1){state=finishEnemyMove(world,e,state);e.vx=e.x;e.vy=e.y;e.fromX=e.x;e.fromY=e.y;}
+      else{const tx=e.pending?e.pending.x:e.x,ty=e.pending?e.pending.y:e.y;e.vx=lerp(e.fromX,tx,e.moveT);e.vy=lerp(e.fromY,ty,e.moveT);}
     }
-    updateAngle(e, dt);
-    if (e.moveT >= 1 && e.angleT >= 1 && (state === 'playing' || state === 'tutorial')) stepEnemy(world, e);
-  }
+    updateAngle(e,dt);
+    if(e.moveT>=1&&e.angleT>=1&&(state==='playing'||state==='tutorial')) stepEnemy(world,e);
+  });
 
-  // Эффекты и мины
-  for (const fx of world.effects) fx.t += dt / fx.dur;
-  world.effects = world.effects.filter(fx => fx.t < 1);
-  const pending = world.mines.filter(m => m.pendingExplode && !m.exploded && animTime >= m.explodeAt);
-  for (const m of pending) state = explode(world, m, state);
+  world.effects.forEach(fx=>fx.t+=dt/fx.dur);
+  world.effects=world.effects.filter(fx=>fx.t<1);
+  world.mines.filter(m=>m.pendingExplode&&!m.exploded&&animTime>=m.explodeAt).forEach(m=>state=explode(world,m,state));
 }
 
 function readHeldDirection() {
-  if (lastDirKey && keys[lastDirKey]) {
-    const m = DIRMAP[lastDirKey];
-    if (m) return m;
-  }
-  for (const k in keys) if (keys[k] && DIRMAP[k]) return DIRMAP[k];
+  if(lastDirKey&&keys[lastDirKey]&&DIRMAP[lastDirKey]) return DIRMAP[lastDirKey];
+  for(const k in keys) if(keys[k]&&DIRMAP[k]) return DIRMAP[k];
   return null;
 }
-function lerp(a, b, t) { return a + (b - a) * t; }
+function lerp(a,b,t){return a+(b-a)*t;}
 
-// ============ ОТРИСОВКА СЦЕНЫ ============
+// ============ ОТРИСОВКА ============
 function renderScene() {
-  ctx.fillStyle = '#1b2430';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  if (world) renderWorld(ctx, world, animTime, state);
-
-  // UI Оверлеи
-  if (state === 'menu') drawMenuUI();
-  else if (state !== 'playing' && state !== 'tutorial') drawGameOverlay();
-
+  ctx.fillStyle='#1b2430'; ctx.fillRect(0,0,canvas.width,canvas.height);
+  if(world) renderWorld(ctx,world,animTime,state);
+  if(state==='menu') drawMenuUI();
+  else if(state!=='playing'&&state!=='tutorial') drawGameOverlay();
   updateHUD();
 }
 
 function drawMenuUI() {
-  ctx.fillStyle = 'rgba(10, 15, 20, 0.92)';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  const menuW = 400, menuH = 300;
-  const mx = (canvas.width - menuW) / 2, my = (canvas.height - menuH) / 2;
+  ctx.fillStyle='rgba(10,15,20,0.92)'; ctx.fillRect(0,0,canvas.width,canvas.height);
+  const mw=400,mh=300,mx=(canvas.width-mw)/2,my=(canvas.height-mh)/2;
+  ctx.strokeStyle='#4fd1ff';ctx.lineWidth=4;ctx.strokeRect(mx,my,mw,mh);
+  ctx.fillStyle='#1b2430';ctx.fillRect(mx+2,my+2,mw-4,mh-4);
+  ctx.textAlign='center';ctx.fillStyle='#4fd1ff';ctx.font='bold 32px monospace';
+  ctx.fillText('РЫБКА И КРАБ',canvas.width/2,my+60);
+  ctx.fillStyle='#dde';ctx.font='16px monospace';
+  ctx.fillText('Головоломка в стиле Boulder Dash',canvas.width/2,my+90);
 
-  ctx.strokeStyle = '#4fd1ff'; ctx.lineWidth = 4;
-  ctx.strokeRect(mx, my, menuW, menuH);
-  ctx.fillStyle = '#1b2430'; ctx.fillRect(mx + 2, my + 2, menuW - 4, menuH - 4);
+  const bw=220,bh=40,sx=(canvas.width-bw)/2;
+  const drawBtn=(txt,y,col)=>{
+    ctx.fillStyle='#2c4055';ctx.fillRect(sx,y,bw,bh);
+    ctx.strokeStyle=col;ctx.lineWidth=2;ctx.strokeRect(sx,y,bw,bh);
+    ctx.fillStyle='#fff';ctx.font='bold 18px monospace';ctx.fillText(txt,canvas.width/2,y+27);
+  };
+  drawBtn('[ENTER] Играть',my+140,'#4fd1ff');
+  drawBtn('[T] Обучение',my+200,'#ffd24a');
+  drawBtn('[E] Редактор',my+260,'#3fbf5f');
 
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#4fd1ff'; ctx.font = 'bold 32px monospace';
-  ctx.fillText('РЫБКА И КРАБ', canvas.width/2, my + 60);
-  ctx.fillStyle = '#dde'; ctx.font = '16px monospace';
-  ctx.fillText('Головоломка в стиле Boulder Dash', canvas.width/2, my + 90);
-
-  const btnW = 220, btnH = 40, startX = (canvas.width - btnW) / 2;
-
-  // Кнопка Играть
-  ctx.fillStyle = '#2c4055'; ctx.fillRect(startX, my + 140, btnW, btnH);
-  ctx.strokeStyle = '#4fd1ff'; ctx.lineWidth = 2; ctx.strokeRect(startX, my + 140, btnW, btnH);
-  ctx.fillStyle = '#fff'; ctx.font = 'bold 18px monospace';
-  ctx.fillText('[ENTER] Играть', canvas.width/2, my + 167);
-
-  // Кнопка Обучение
-  ctx.fillStyle = '#2c4055'; ctx.fillRect(startX, my + 200, btnW, btnH);
-  ctx.strokeStyle = '#ffd24a'; ctx.strokeRect(startX, my + 200, btnW, btnH);
-  ctx.fillStyle = '#fff';
-  ctx.fillText('[T] Обучение', canvas.width/2, my + 227);
-
-  ctx.font = '12px monospace'; ctx.fillStyle = '#789';
-  ctx.fillText('Стрелки/WASD — движение | R — рестарт | M — меню', canvas.width/2, canvas.height - 20);
+  ctx.font='12px monospace';ctx.fillStyle='#789';
+  ctx.fillText('Стрелки/WASD | R — рестарт | M — меню',canvas.width/2,canvas.height-20);
 }
 
 function drawGameOverlay() {
-  ctx.fillStyle = 'rgba(0,0,0,0.65)';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
-
-  if (state === 'finished') {
-    ctx.font = 'bold 32px monospace';
-    ctx.fillText('ПОЗДРАВЛЯЕМ!', canvas.width/2, canvas.height/2 - 40);
-    ctx.font = '20px monospace';
-    ctx.fillText('Вы прошли все уровни!', canvas.width/2, canvas.height/2);
-    ctx.font = '16px monospace'; ctx.fillStyle = '#4fd1ff';
-    ctx.fillText('Нажмите M для возврата в меню', canvas.width/2, canvas.height/2 + 40);
+  ctx.fillStyle='rgba(0,0,0,0.65)';ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.fillStyle='#fff';ctx.textAlign='center';
+  if(state==='finished'){
+    ctx.font='bold 32px monospace';ctx.fillText('ПОЗДРАВЛЯЕМ!',canvas.width/2,canvas.height/2-40);
+    ctx.font='20px monospace';ctx.fillText('Все уровни пройдены!',canvas.width/2,canvas.height/2);
+    ctx.font='16px monospace';ctx.fillStyle='#4fd1ff';ctx.fillText('M — в меню',canvas.width/2,canvas.height/2+40);
   } else {
-    ctx.font = 'bold 28px monospace';
-    let title = '';
-    if (state === 'dead') title = 'Вы погибли';
-    if (state === 'won') title = 'Победа!';
-    if (state === 'lost_goal') title = 'Не хватает медуз!';
-    ctx.fillText(title, canvas.width/2, canvas.height/2 - 20);
-
-    ctx.font = '16px monospace';
-    const hint = state === 'won' ? `Дальше через ${Math.max(0, winTimer).toFixed(1)} с` : 'R — рестарт, M — меню';
-    ctx.fillText(hint, canvas.width/2, canvas.height/2 + 16);
+    ctx.font='bold 28px monospace';
+    ctx.fillText({dead:'Вы погибли',won:'Победа!',lost_goal:'Не хватает медуз!'}[state]||'',canvas.width/2,canvas.height/2-20);
+    ctx.font='16px monospace';
+    ctx.fillText(state==='won'?`Дальше через ${Math.max(0,winTimer).toFixed(1)}с`:'R — рестарт, M — меню',canvas.width/2,canvas.height/2+16);
   }
 }
 
 function updateHUD() {
-  const infoEl = document.getElementById('info');
-
-  if (state === 'menu') {
-    infoEl.textContent = '';
-  }
-  else if (state === 'tutorial') {
-    const current = TUTORIAL_LEVELS[tutorialIndex];
-    infoEl.textContent = `Обучение ${tutorialIndex + 1}/${TUTORIAL_LEVELS.length}: ${current.hint}`;
-  }
-  else if (state === 'finished') {
-    infoEl.textContent = 'Игра пройдена!';
-  }
+  const el=document.getElementById('info');
+  if(state==='menu') el.textContent='';
+  else if(state==='tutorial') el.textContent=`Обучение ${tutorialIndex+1}/${TUTORIAL_LEVELS.length}: ${TUTORIAL_LEVELS[tutorialIndex].hint}`;
+  else if(state==='finished') el.textContent='Игра пройдена!';
+  else if(state==='editor') el.textContent='Редактор (ЛКМ — ставить, ПКМ — стирать)';
   else {
-    // Берем данные из текущего эпизода
-    const episode = EPISODES[currentEpisodeIndex];
-    if (episode) {
-      infoEl.textContent = `Эпизод 1 | Уровень ${levelIndex + 1}/${episode.levels.length} | Медузы: ${world.collected}/${world.goal}`;
-    }
+    const ep=EPISODES[currentEpisodeIndex];
+    el.textContent = (ep&&world) ? `Эп.1 | Ур.${levelIndex+1}/${ep.levels.length} | Медузы:${world.collected}/${world.goal}` : 'Загрузка...';
   }
 }
 
 function resizeCanvas() {
-  if (!world) return;
-  let w = world.w * TILE, h = world.h * TILE;
-  canvas.width = Math.max(w, 640);
-  canvas.height = Math.max(h, 480);
-  ctx.imageSmoothingEnabled = false;
+  if(!world)return;
+  canvas.width=Math.max(world.w*TILE,640); canvas.height=Math.max(world.h*TILE,480);
+  ctx.imageSmoothingEnabled=false;
 }
 
 // ============ ВВОД ============
-const DIRMAP = {
-  ArrowUp:[0,-1], ArrowDown:[0,1], ArrowLeft:[-1,0], ArrowRight:[1,0],
-  'w':[0,-1], 's':[0,1], 'a':[-1,0], 'd':[1,0],
-  'ц':[0,-1], 'ы':[0,1], 'ф':[-1,0], 'в':[1,0],
-};
+const DIRMAP={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],
+  w:[0,-1],s:[0,1],a:[-1,0],d:[1,0],ц:[0,-1],ы:[0,1],ф:[-1,0],в:[1,0]};
 
 document.addEventListener('keydown', ev => {
   if (state === 'menu') {
     if (ev.key === 'Enter') { ev.preventDefault(); sceneManager.startGame(); return; }
     if (['t','T','е','Е'].includes(ev.key)) { sceneManager.startTutorial(); return; }
+    if (['e','E','у','У'].includes(ev.key)) { sceneManager.openEditor(); return; }
     return;
   }
 
-  if (['m','M','ь','Ь'].includes(ev.key)) { state = 'menu'; return; }
-  if (['r','R','к','К'].includes(ev.key)) { sceneManager.restartLevel(); return; }
+  // Обработка клавиши M для возврата в редактор из теста
+  if (['m','M','ь','Ь'].includes(ev.key)) {
+    // Если мы играем/тестируем и интерфейс редактора скрыт — возвращаемся в редактор
+    if ((state === 'playing' || state === 'tutorial' || state === 'won') &&
+        document.getElementById('editor-ui').style.display === 'none') {
+      state = 'editor';
+      document.getElementById('editor-ui').style.display = 'block';
+      document.getElementById('hud').style.display = 'none';
+      editor.draw();
+      return;
+    }
+    // Иначе просто выходим в главное меню
+    state = 'menu';
+    return;
+  }
 
+  if (['r','R','к','К'].includes(ev.key)) { sceneManager.restartLevel(); return; }
   if (['[','х','Х'].includes(ev.key)) { sceneManager.prevLevel(); return; }
   if ([']','ъ','Ъ'].includes(ev.key)) { sceneManager.nextLevel(); return; }
 
-  if (state === 'playing' || state === 'tutorial') {
-    if (DIRMAP[ev.key]) {
-      ev.preventDefault();
-      keys[ev.key] = true;
-      lastDirKey = ev.key;
-    }
+  if ((state === 'playing' || state === 'tutorial') && DIRMAP[ev.key]) {
+    ev.preventDefault();
+    keys[ev.key] = true;
+    lastDirKey = ev.key;
   }
 });
+document.addEventListener('keyup',ev=>{if(keys[ev.key]!==undefined){delete keys[ev.key];if(lastDirKey===ev.key)lastDirKey=null;}});
 
-document.addEventListener('keyup', ev => {
-  if (keys[ev.key] !== undefined) {
-    delete keys[ev.key];
-    if (lastDirKey === ev.key) lastDirKey = null;
-  }
-});
-
-// Запуск
 window.addEventListener('load', sceneManager.init);
 </script>
 </body>

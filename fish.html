@@ -562,6 +562,18 @@ function updateLogic(dt) {
     }
     return;
   }
+
+  if (state === 'dead') {
+  if (wasInEditor) {
+    // Если умерли в тесте — сразу возвращаемся в редактор
+    state = 'editor';
+    document.getElementById('editor-ui').style.display = 'block';
+    document.getElementById('hud').style.display = 'none';
+    editor.draw();
+    wasInEditor = false; // Сбрасываем флаг
+    return; // Прерываем дальнейшую обработку смерти
+  }
+}
   updateButtonsAndDoors(world);
 
   const p=world.player;

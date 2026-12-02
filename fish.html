@@ -88,6 +88,8 @@
         <input type="number" id="ed-h" value="10" min="5" max="30">
         <button class="big-btn" onclick="editor.resizeGrid()">Применить</button>
         <button class="big-btn" onclick="editor.newLevel()">📄 Новый</button>
+        <button class="big-btn" onclick="document.getElementById('load-input').click()">📂 Загрузить</button>
+        <input type="file" id="load-input" accept=".json" style="display:none" onchange="editor.loadLevel(this)">
         <button class="big-btn" onclick="editor.saveLevel()">💾 Сохранить</button>
         <button class="big-btn green" onclick="editor.testLevel()">▶ Тест</button>
       </div>
@@ -261,6 +263,7 @@ const editor = {
     pal.appendChild(h3Tiles);
 
     const tiles = [
+      {ch:' ', name:'Пусто', sprite:null},
       {ch:'#',name:'Стена',sprite:'wall'}, {ch:'.',name:'Пол',sprite:null},
       {ch:'*',name:'Медуза',sprite:'jellyfish1'}, {ch:'~',name:'Водоросли',sprite:'weed1'},
       {ch:'O',name:'Камень',sprite:'stone'}, {ch:'x',name:'Мина',sprite:'bomb'},
@@ -286,7 +289,7 @@ const editor = {
         c.drawImage(img, (16-img.width*s)/2, (16-img.height*s)/2, img.width*s, img.height*s);
       } else {
         // Цветная заглушка, если спрайта нет или он не загрузился
-        const colors = {'#':'#2a4a55','.':'#1a7a8a','@':'#ffd24a','*':'#4fd1ff','~':'#3fbf5f','O':'#8a7a5a','x':'#e04a4a','X':'#ff8a3a'};
+        const colors = {' ': '#000000','#':'#2a4a55','.':'#1a7a8a','@':'#ffd24a','*':'#4fd1ff','~':'#3fbf5f','O':'#8a7a5a','x':'#e04a4a','X':'#ff8a3a'};
         c.fillStyle = colors[t.ch] || '#445';
         c.fillRect(2,2,12,12);
         // Символ поверх цвета
@@ -370,74 +373,149 @@ const editor = {
   },
 
   paint: function(e) {
-    const c = this.getCell(e); if (!c) return;
-    this.grid[c.y][c.x]='.';
-    this.enemies=this.enemies.filter(en=>en.x!==c.x||en.y!==c.y);
-    this.buttons=this.buttons.filter(b=>b.x!==c.x||b.y!==c.y);
-    this.doors=this.doors.filter(d=>d.x!==c.x||d.y!==c.y);
+    const c = this.getCell(e);
+    if (!c) return;
 
-    if (this.eraseMode) { this.draw(); return; }
+    // Очищаем клетку перед установкой нового элемента
+    this.grid[c.y][c.x] = '.';
+    this.enemies = this.enemies.filter(en => en.x !== c.x || en.y !== c.y);
+    this.buttons = this.buttons.filter(b => b.x !== c.x || b.y !== c.y);
+    this.doors = this.doors.filter(d => d.x !== c.x || d.y !== c.y);
 
+    if (this.eraseMode) {
+      this.draw();
+      return;
+    }
+
+    // 1. Установка врагов
     if (this.currentCrab) {
-      const kind = this.currentCrab==='patrol'?'patrol':'claw';
-      const side = this.currentCrab==='claw-left'?'left':this.currentCrab==='claw-right'?'right':null;
-      this.enemies.push({x:c.x,y:c.y,kind,clawSide:side,dir:this.crabDir});
-    } else if (this.currentElem==='button') {
-      this.buttons.push({x:c.x,y:c.y,doorId:this.buttonId});
-    } else if (this.currentElem==='door') {
-      this.doors.push({x:c.x,y:c.y,doorId:this.doorId,open:this.doorOpen});
-    } else {
+      const kind = this.currentCrab === 'patrol' ? 'patrol' : 'claw';
+      const side = this.currentCrab === 'claw-left' ? 'left'
+               : this.currentCrab === 'claw-right' ? 'right'
+               : null;
+      this.enemies.push({ x: c.x, y: c.y, kind, clawSide: side, dir: this.crabDir });
+    }
+    // 2. Установка кнопок
+    else if (this.currentElem === 'button') {
+      this.buttons.push({ x: c.x, y: c.y, doorId: this.buttonId });
+    }
+    // 3. Установка дверей
+    else if (this.currentElem === 'door') {
+      this.doors.push({ x: c.x, y: c.y, doorId: this.doorId, open: this.doorOpen });
+    }
+    // 4. Тайл "Пусто" (удаляет пол)
+    else if (this.currentTile === ' ') {
+      this.grid[c.y][c.x] = ' ';
+    }
+    // 5. Обычные тайлы (стена, пол, медуза и т.д.)
+    else {
       this.grid[c.y][c.x] = this.currentTile;
     }
+
     this.draw();
   },
 
   draw: function() {
     if (!this.ctx) return;
-    const w=this.RULER+this.W*this.CELL, h=this.RULER+this.H*this.CELL;
-    this.canvas.width=w; this.canvas.height=h;
-    this.ctx.fillStyle='#16202a'; this.ctx.fillRect(0,0,w,h);
+    const w = this.RULER + this.W * this.CELL;
+    const h = this.RULER + this.H * this.CELL;
+    this.canvas.width = w;
+    this.canvas.height = h;
 
-    for(let y=0;y<this.H;y++) for(let x=0;x<this.W;x++) {
-      const px=this.RULER+x*this.CELL, py=this.RULER+y*this.CELL;
-      this.ctx.fillStyle='#1a7a8a'; this.ctx.fillRect(px,py,this.CELL,this.CELL);
+    // Очищаем весь канвас темным фоном
+    this.ctx.fillStyle = '#16202a';
+    this.ctx.fillRect(0, 0, w, h);
 
-      const ch=this.grid[y][x];
-      const sprMap={'#':'wall','*':'jellyfish1','~':'weed1','O':'stone','x':'bomb','X':'bigBomb1','@':'player'};
-      const sn=sprMap[ch];
-      if (sn && SPRITES[sn]) {
-        const img=SPRITES[sn], s=Math.min(this.CELL/img.width,this.CELL/img.height);
-        this.ctx.drawImage(img, px+(this.CELL-img.width*s)/2, py+(this.CELL-img.height*s)/2, img.width*s, img.height*s);
+    // Рисуем сетку уровня
+    for (let y = 0; y < this.H; y++) {
+      for (let x = 0; x < this.W; x++) {
+        const px = this.RULER + x * this.CELL;
+        const py = this.RULER + y * this.CELL;
+        const ch = this.grid[y][x];
+
+        // Рисуем пол ТОЛЬКО если это не "Пусто" (' ')
+        if (ch !== ' ') {
+          this.ctx.fillStyle = '#1a7a8a';
+          this.ctx.fillRect(px, py, this.CELL, this.CELL);
+        }
+        // Если ch === ' ', мы ничего не рисуем, и там остается общий фон #16202a
+
+        // Отрисовка спрайтов тайлов
+        const sprMap = {
+          '#': 'wall', '*': 'jellyfish1', '~': 'weed1',
+          'O': 'stone', 'x': 'bomb', 'X': 'bigBomb1', '@': 'player'
+        };
+        const sn = sprMap[ch];
+
+        if (sn && SPRITES[sn]) {
+          const img = SPRITES[sn];
+          const s = Math.min(this.CELL / img.width, this.CELL / img.height);
+          this.ctx.drawImage(
+            img,
+            px + (this.CELL - img.width * s) / 2,
+            py + (this.CELL - img.height * s) / 2,
+            img.width * s,
+            img.height * s
+          );
+        }
+
+        // Сетка поверх всего (даже над пустотой)
+        this.ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+        this.ctx.lineWidth = 1;
+        this.ctx.strokeRect(px, py, this.CELL, this.CELL);
       }
-      this.ctx.strokeStyle='rgba(0,0,0,0.3)'; this.ctx.lineWidth=1; this.ctx.strokeRect(px,py,this.CELL,this.CELL);
     }
 
-    // Элементы
+    // Рисуем элементы поверх сетки
     this.buttons.forEach(b => {
-      if(SPRITES['button']) { const i=SPRITES['button'],s=Math.min(this.CELL/i.width,this.CELL/i.height);
-        this.ctx.drawImage(i,this.RULER+b.x*this.CELL+(this.CELL-i.width*s)/2,this.RULER+b.y*this.CELL+(this.CELL-i.height*s)/2,i.width*s,i.height*s); }
+      if (SPRITES['button']) {
+        const i = SPRITES['button'];
+        const s = Math.min(this.CELL / i.width, this.CELL / i.height);
+        this.ctx.drawImage(i,
+          this.RULER + b.x * this.CELL + (this.CELL - i.width * s) / 2,
+          this.RULER + b.y * this.CELL + (this.CELL - i.height * s) / 2,
+          i.width * s, i.height * s
+        );
+      }
     });
+
     this.doors.forEach(d => {
-      const k=d.open?'doorOpen':'doorClosed';
-      if(SPRITES[k]) { const i=SPRITES[k],s=Math.min(this.CELL/i.width,this.CELL/i.height);
-        this.ctx.drawImage(i,this.RULER+d.x*this.CELL+(this.CELL-i.width*s)/2,this.RULER+d.y*this.CELL+(this.CELL-i.height*s)/2,i.width*s,i.height*s); }
+      const k = d.open ? 'doorOpen' : 'doorClosed';
+      if (SPRITES[k]) {
+        const i = SPRITES[k];
+        const s = Math.min(this.CELL / i.width, this.CELL / i.height);
+        this.ctx.drawImage(i,
+          this.RULER + d.x * this.CELL + (this.CELL - i.width * s) / 2,
+          this.RULER + d.y * this.CELL + (this.CELL - i.height * s) / 2,
+          i.width * s, i.height * s
+        );
+      }
     });
+
     this.enemies.forEach(e => {
-      const sn=e.clawSide==='left'?'crabLeft':e.clawSide==='right'?'crabRight':'crab';
-      if(SPRITES[sn]) {
-        const i=SPRITES[sn],s=Math.min(this.CELL/i.width,this.CELL/i.height);
-        const px=this.RULER+e.x*this.CELL+this.CELL/2, py=this.RULER+e.y*this.CELL+this.CELL/2;
-        this.ctx.save(); this.ctx.translate(px,py);
-        this.ctx.rotate({up:0,right:Math.PI/2,down:Math.PI,left:-Math.PI/2}[e.dir]||0);
-        this.ctx.drawImage(i,-i.width*s/2,-i.height*s/2,i.width*s,i.height*s);
+      const sn = e.clawSide === 'left' ? 'crabLeft' : e.clawSide === 'right' ? 'crabRight' : 'crab';
+      if (SPRITES[sn]) {
+        const i = SPRITES[sn];
+        const s = Math.min(this.CELL / i.width, this.CELL / i.height);
+        const px = this.RULER + e.x * this.CELL + this.CELL / 2;
+        const py = this.RULER + e.y * this.CELL + this.CELL / 2;
+        this.ctx.save();
+        this.ctx.translate(px, py);
+        this.ctx.rotate({ up: 0, right: Math.PI / 2, down: Math.PI, left: -Math.PI / 2 }[e.dir] || 0);
+        this.ctx.drawImage(i, -i.width * s / 2, -i.height * s / 2, i.width * s, i.height * s);
         this.ctx.restore();
       }
     });
 
-    // Линейки
-    this.ctx.fillStyle='#9cf'; this.ctx.font='10px monospace'; this.ctx.textAlign='center'; this.ctx.textBaseline='middle';
-    for(let x=0;x<this.W;x++) this.ctx.fillText(x,this.RULER+x*this.CELL+this.CELL/2,this.RULER/2+4);
-    for(let y=0;y<this.H;y++) this.ctx.fillText(y,this.RULER/2,this.RULER+y*this.CELL+this.CELL/2+3);
+    // Линейки координат
+    this.ctx.fillStyle = '#9cf';
+    this.ctx.font = '10px monospace';
+    this.ctx.textAlign = 'center';
+    this.ctx.textBaseline = 'middle';
+    for (let x = 0; x < this.W; x++)
+      this.ctx.fillText(x, this.RULER + x * this.CELL + this.CELL / 2, this.RULER / 2 + 4);
+    for (let y = 0; y < this.H; y++)
+      this.ctx.fillText(y, this.RULER / 2, this.RULER + y * this.CELL + this.CELL / 2 + 3);
   },
 
   saveLevel: function() {
@@ -473,6 +551,52 @@ const editor = {
     this.draw();
   },
 
+  loadLevel: function(input) {
+    const file = input.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const data = JSON.parse(e.target.result);
+        if (!data.ascii) throw new Error("В файле отсутствует поле 'ascii'");
+
+        const rows = data.ascii.split('\n').filter(r => r.length > 0);
+        const H = rows.length;
+        const W = Math.max(...rows.map(r => r.length));
+
+        const grid = [];
+        for (let y = 0; y < H; y++) {
+          const row = [];
+          for (let x = 0; x < W; x++) {
+            row.push(rows[y][x] || '.');
+          }
+          grid.push(row);
+        }
+
+        this.W = W;
+        this.H = H;
+        this.grid = grid;
+        this.enemies = data.enemies || [];
+        this.buttons = data.buttons || [];
+        this.doors = data.doors || [];
+
+        document.getElementById('ed-w').value = W;
+        document.getElementById('ed-h').value = H;
+
+        // ⚠️ КРИТИЧЕСКИ ВАЖНО: Сбрасываем флаг перед новой сессией теста
+        wasInEditor = false;
+
+        this.draw();
+        console.log("Уровень загружен:", file.name);
+      } catch (err) {
+        alert("Ошибка загрузки: " + err.message);
+      }
+    };
+    reader.readAsText(file);
+    input.value = '';
+  },
+
   testLevel: function() {
     // Проверяем, есть ли игрок на поле
     let hasPlayer = false;
@@ -487,6 +611,8 @@ const editor = {
       alert("Ошибка: На поле нет игрока (@)! Поставь его перед тестом.");
       return;
     }
+
+    wasInEditor = true;
 
     let ascii = "";
     for (let y = 0; y < this.H; y++) ascii += this.grid[y].join('') + "\n";
@@ -689,13 +815,13 @@ function drawGameOverlay() {
     ctx.font = '16px monospace';
     let hint = '';
 
-    // Если мы в режиме теста — показываем подсказку для редактора
-    if (wasInEditor) {
+    // Проверяем видимость редактора напрямую вместо флага
+    const isTestMode = document.getElementById('editor-ui').style.display === 'block' || wasInEditor;
+
+    if (isTestMode) {
       if (state === 'won') hint = `Дальше через ${Math.max(0, winTimer).toFixed(1)}с`;
       else hint = '[E] Вернуться в редактор';
-    }
-    // Обычная игра — стандартные подсказки
-    else {
+    } else {
       if (state === 'won') hint = `Дальше через ${Math.max(0, winTimer).toFixed(1)}с`;
       else hint = 'R — рестарт, M — меню';
     }
@@ -705,14 +831,28 @@ function drawGameOverlay() {
 }
 
 function updateHUD() {
-  const el=document.getElementById('info');
-  if(state==='menu') el.textContent='';
-  else if(state==='tutorial') el.textContent=`Обучение ${tutorialIndex+1}/${TUTORIAL_LEVELS.length}: ${TUTORIAL_LEVELS[tutorialIndex].hint}`;
-  else if(state==='finished') el.textContent='Игра пройдена!';
-  else if(state==='editor') el.textContent='Редактор (ЛКМ — ставить, ПКМ — стирать)';
-  else {
-    const ep=EPISODES[currentEpisodeIndex];
-    el.textContent = (ep&&world) ? `Эп.1 | Ур.${levelIndex+1}/${ep.levels.length} | Медузы:${world.collected}/${world.goal}` : 'Загрузка...';
+  const el = document.getElementById('info');
+
+  if (state === 'menu') {
+    el.textContent = '';
+  } else if (state === 'tutorial') {
+    el.textContent = `Обучение ${tutorialIndex + 1}/${TUTORIAL_LEVELS.length}: ${TUTORIAL_LEVELS[tutorialIndex].hint}`;
+  } else if (state === 'finished') {
+    el.textContent = 'Игра пройдена!';
+  } else if (state === 'editor') {
+    el.textContent = 'Редактор (ЛКМ — ставить, ПКМ — стирать)';
+  } else {
+    const isTestMode = wasInEditor || document.getElementById('editor-ui').style.display === 'block';
+
+    if (isTestMode && (state === 'playing' || state === 'tutorial')) {
+      el.textContent = `[E] В редактор | [R] Рестарт | Медузы: ${world?.collected || 0}/${world?.goal || 0}`;
+    } else {
+      // Обычная игра
+      const ep = EPISODES[currentEpisodeIndex];
+      el.textContent = (ep && world)
+        ? `Эп.1 | Ур.${levelIndex + 1}/${ep.levels.length} | Медузы:${world.collected}/${world.goal}`
+        : 'Загрузка...';
+    }
   }
 }
 
@@ -727,7 +867,34 @@ const DIRMAP={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],
   w:[0,-1],s:[0,1],a:[-1,0],d:[1,0],ц:[0,-1],ы:[0,1],ф:[-1,0],в:[1,0]};
 
 document.addEventListener('keydown', ev => {
-  // === КОНТЕКСТ: ГЛАВНОЕ МЕНЮ ===
+  // ⚠️ АБСОЛЮТНЫЙ ПРИОРИТЕТ: ТЕСТОВЫЙ РЕЖИМ
+  if (wasInEditor) {
+    // E — возврат в редактор (работает в ЛЮБОМ состоянии теста)
+    if (['e','E','у','У'].includes(ev.key)) {
+      state = 'editor';
+      document.getElementById('editor-ui').style.display = 'block';
+      document.getElementById('hud').style.display = 'none';
+      editor.draw();
+      wasInEditor = false;
+      return; // Немедленный выход
+    }
+
+    // R — рестарт теста
+    if (['r','R','к','К'].includes(ev.key)) {
+      editor.testLevel();
+      return;
+    }
+
+    // Движение игрока
+    if ((state === 'playing' || state === 'tutorial') && DIRMAP[ev.key]) {
+      ev.preventDefault();
+      keys[ev.key] = true;
+      lastDirKey = ev.key;
+    }
+    return; // Блокируем все остальные хоткеи
+  }
+
+  // Остальные контексты (меню, игра) идут НИЖЕ
   if (state === 'menu') {
     if (ev.key === 'Enter') { ev.preventDefault(); sceneManager.startGame(); return; }
     if (['t','T','е','Е'].includes(ev.key)) { sceneManager.startTutorial(); return; }
@@ -735,36 +902,6 @@ document.addEventListener('keydown', ev => {
     return;
   }
 
-  // === КОНТЕКСТ: РЕЖИМ ТЕСТА (wasInEditor) ===
-  if (wasInEditor) {
-    // E — возврат в редактор при проигрыше/победе
-    if (['e','E','у','У'].includes(ev.key) &&
-        (state === 'dead' || state === 'lost_goal')) {
-      state = 'editor';
-      document.getElementById('editor-ui').style.display = 'block';
-      document.getElementById('hud').style.display = 'none';
-      editor.draw();
-      wasInEditor = false;
-      return;
-    }
-
-    // R — рестарт текущего теста
-    if (['r','R','к','К'].includes(ev.key)) {
-      sceneManager.restartLevel();
-      return;
-    }
-
-    // M заблокирована в тесте, чтобы не путать с меню
-    // Движение игрока работает как обычно
-    if ((state === 'playing' || state === 'tutorial') && DIRMAP[ev.key]) {
-      ev.preventDefault();
-      keys[ev.key] = true;
-      lastDirKey = ev.key;
-    }
-    return; // Прерываем обработку, чтобы не сработали глобальные хоткеи
-  }
-
-  // === КОНТЕКСТ: ОБЫЧНАЯ ИГРА ===
   if (['m','M','ь','Ь'].includes(ev.key)) { state = 'menu'; return; }
   if (['r','R','к','К'].includes(ev.key)) { sceneManager.restartLevel(); return; }
   if (['[','х','Х'].includes(ev.key)) { sceneManager.prevLevel(); return; }

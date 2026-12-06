@@ -91,7 +91,8 @@ function setTargetAngle(obj, dir, facing, turnDir) {
     obj.angleStart = obj.angle;
     obj.angleTargetDelta = delta;
     obj.angleT = 0;
-    obj.angleDur = TURN_ANIM_DUR * (Math.abs(delta) / (Math.PI/2));
+    // ⚠️ Поворот любой величины длится одинаково — нет двойной паузы на 180°
+    obj.angleDur = TURN_ANIM_DUR;
 }
 function initAngle(obj, dir, facing) {
     obj.angle = dirToAngle(dir, facing);
@@ -169,14 +170,28 @@ function initVisual(obj) {
 
 // ============ ЛОГИКА МИРА ============
 function updateButtonsAndDoors(world) {
-    for (const b of world.buttons) {
-        b.pressed = !!stoneAt(world, b.x, b.y);
-    }
-    for (const d of world.doors) {
-        if (d.broken) { d.open = true; continue; }
-        const pressed = world.buttons.some(b => b.doorId === d.doorId && b.pressed);
-        d.open = pressed ? !d.initialState : d.initialState;
-    }
+    if (!world || !world.buttons || !world.doors) return;
+
+    const activeDoorIds = new Set();
+
+    world.buttons.forEach(b => {
+        const hasStone = world.stones.some(s => s.x === b.x && s.y === b.y);
+        const id = Number(b.doorId ?? 0);
+        if (hasStone) activeDoorIds.add(id);
+    });
+
+        world.doors.forEach(d => {
+            if (d.broken) return;               // Сломанная взрывом дверь всегда открыта
+            const dId = Number(d.doorId ?? 0);
+            const pressed = activeDoorIds.has(dId);
+            // ⚠️ ИНВЕРСИЯ: изначально открытая дверь ЗАКРЫВАЕТСЯ при нажатии,
+            //    изначально закрытая — ОТКРЫВАЕТСЯ
+            const shouldBeOpen = d.initialState ? !pressed : pressed;
+            if (d.open !== shouldBeOpen) {
+                d.open = shouldBeOpen;
+                initVisual(d);
+            }
+        });
 }
 
 function doorAt(world, x, y) { return world.doors.find(d => d.x === x && d.y === y); }

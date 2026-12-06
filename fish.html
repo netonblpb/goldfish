@@ -58,6 +58,12 @@
     width:45px; background:#223040; color:#dde; border:1px solid #445;
     padding:4px; font-family:monospace; border-radius:3px; text-align:center;
   }
+
+  .id-selector {
+    background:#223040; color:#dde; border:1px solid #4fd1ff;
+    border-radius:3px; padding:2px; font-family:monospace;
+    width:50px; flex-shrink:0;
+  }
 </style>
 <script src="engine.js"></script>
 </head>
@@ -99,7 +105,33 @@
     </div>
 
     <div id="editor-right">
-      <h3 style="color:#9cf; margin:0;">Свойства</h3>
+      <h3 style="color:#9cf; margin:0 0 8px;">Свойства</h3>
+
+      <!-- Настройки для кнопок и дверей -->
+      <div style="background:#223040; padding:8px; border-radius:4px; margin-bottom:8px; font-size:12px;">
+        <div style="margin-bottom:6px;">
+          <label style="color:#9cf; display:block; margin-bottom:2px;">🔘 ID двери для кнопки:</label>
+          <input type="number" id="btn-door-id" min="0" max="99" value="0"
+                 style="width:100%; box-sizing:border-box;"
+                 onchange="editor.buttonId = parseInt(this.value)||0">
+        </div>
+
+        <div style="margin-bottom:6px;">
+          <label style="color:#9cf; display:block; margin-bottom:2px;">🚪 ID устанавливаемой двери:</label>
+          <input type="number" id="door-id-input" min="0" max="99" value="0"
+                 style="width:100%; box-sizing:border-box;"
+                 onchange="editor.doorId = parseInt(this.value)||0">
+        </div>
+
+        <div>
+          <label style="color:#9cf; cursor:pointer; display:flex; align-items:center; gap:4px;">
+            <input type="checkbox" id="door-open"
+                   onchange="editor.doorOpen = this.checked">
+            Установить открытой
+          </label>
+        </div>
+      </div>
+
       <div id="editor-props" style="font-size:12px; color:#cde; line-height:1.5;">
         ЛКМ — поставить<br>ПКМ — стереть<br><br>
         Выберите элемент в палитре слева.
@@ -340,30 +372,98 @@ const editor = {
     h3Elems.textContent = 'Элементы';
     pal.appendChild(h3Elems);
 
-    const createElemBtn = (type, label, spriteKey) => {
+    const createElemBtn = (type, spriteKey) => {
       const btn = document.createElement('button');
-      btn.className = 'tile-btn' + (this.currentElem===type?' active':'');
-      const sw = document.createElement('canvas'); sw.className='tile-swatch'; sw.width=16; sw.height=16;
-      const c = sw.getContext('2d'); c.fillStyle='#16202a'; c.fillRect(0,0,16,16);
+      btn.className = 'tile-btn' + (this.currentElem === type ? ' active' : '');
+
+      const row = document.createElement('div');
+      row.style.display = 'flex';
+      row.style.alignItems = 'center';
+      row.style.gap = '8px';
+      row.style.width = '100%';
+
+      // Иконка
+      const sw = document.createElement('canvas');
+      sw.className = 'tile-swatch';
+      sw.width = 16;
+      sw.height = 16;
+      const c = sw.getContext('2d');
+      c.fillStyle = '#16202a';
+      c.fillRect(0, 0, 16, 16);
 
       const img = SPRITES[spriteKey];
       if (img && img.complete && img.naturalWidth > 0) {
-        const s = Math.min(16/img.width, 16/img.height);
-        c.drawImage(img, (16-img.width*s)/2, (16-img.height*s)/2, img.width*s, img.height*s);
+        const s = Math.min(16 / img.width, 16 / img.height);
+        c.drawImage(img, (16 - img.width * s) / 2, (16 - img.height * s) / 2, img.width * s, img.height * s);
       } else {
-        c.fillStyle = type==='button' ? '#ffd24a' : '#c46a2a';
-        c.fillRect(2,2,12,12);
+        c.fillStyle = type === 'button' ? '#ffd24a' : '#c46a2a';
+        c.fillRect(2, 2, 12, 12);
       }
 
-      const lbl=document.createElement('span'); lbl.textContent=label;
-      btn.appendChild(sw); btn.appendChild(lbl);
-      btn.onclick = () => { this.currentElem=type; this.currentCrab=null; this.buildPalette(); };
+      // Селектор ID
+      const idSelect = document.createElement('select');
+      idSelect.className = 'id-selector';
+      for (let i = 0; i <= 9; i++) {
+        const opt = document.createElement('option');
+        opt.value = i;
+        opt.textContent = i;
+        if (i === (type === 'button' ? this.buttonId : this.doorId)) opt.selected = true;
+        idSelect.appendChild(opt);
+      }
+      idSelect.onchange = () => {
+        const val = parseInt(idSelect.value);
+        if (type === 'button') this.buttonId = val;
+        else this.doorId = val;
+      };
+      // Чтобы клик по селектору не переключал инструмент случайно
+      idSelect.onclick = (ev) => ev.stopPropagation();
+
+      row.appendChild(sw);
+      row.appendChild(idSelect);
+
+      // Чекбокс "Открыта" — только для двери, в той же строке
+      if (type === 'door') {
+        const cbWrap = document.createElement('span');
+        cbWrap.style.display = 'flex';
+        cbWrap.style.alignItems = 'center';
+        cbWrap.style.gap = '3px';
+        cbWrap.style.marginLeft = 'auto';
+
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.id = 'door-open-inline';
+        cb.checked = this.doorOpen;
+        cb.style.margin = '0';
+        cb.onchange = () => { this.doorOpen = cb.checked; };
+        cb.onclick = (ev) => ev.stopPropagation();
+
+        const lbl = document.createElement('label');
+        lbl.htmlFor = 'door-open-inline';
+        lbl.style.color = '#9cf';
+        lbl.style.cursor = 'pointer';
+        lbl.style.fontSize = '11px';
+        lbl.textContent = 'Откр.';
+        lbl.onclick = (ev) => ev.stopPropagation();
+
+        cbWrap.appendChild(cb);
+        cbWrap.appendChild(lbl);
+        row.appendChild(cbWrap);
+      }
+
+      btn.appendChild(row);
+
+      btn.onclick = () => {
+        this.currentElem = type;
+        this.currentCrab = null;
+        this.buildPalette();
+      };
       pal.appendChild(btn);
     };
 
-    createElemBtn('button', 'Кнопка', 'button');
-    createElemBtn('door', 'Дверь', 'doorClosed');
+    createElemBtn('button', 'button');
+    createElemBtn('door', 'doorClosed');
   },
+
 
   getCell: function(e) {
     const r = this.canvas.getBoundingClientRect();
@@ -471,12 +571,24 @@ const editor = {
       if (SPRITES['button']) {
         const i = SPRITES['button'];
         const s = Math.min(this.CELL / i.width, this.CELL / i.height);
-        this.ctx.drawImage(i,
+        this.ctx.drawImage(
+          i,
           this.RULER + b.x * this.CELL + (this.CELL - i.width * s) / 2,
           this.RULER + b.y * this.CELL + (this.CELL - i.height * s) / 2,
-          i.width * s, i.height * s
+          i.width * s,
+          i.height * s
         );
       }
+      // ID кнопки в правом нижнем углу клетки
+      this.ctx.fillStyle = '#fff';
+      this.ctx.font = 'bold 10px monospace';
+      this.ctx.textAlign = 'right';
+      this.ctx.textBaseline = 'bottom';
+      this.ctx.fillText(
+        String(b.doorId ?? 0),
+        this.RULER + b.x * this.CELL + this.CELL - 2,
+        this.RULER + b.y * this.CELL + this.CELL - 2
+      );
     });
 
     this.doors.forEach(d => {
@@ -484,12 +596,24 @@ const editor = {
       if (SPRITES[k]) {
         const i = SPRITES[k];
         const s = Math.min(this.CELL / i.width, this.CELL / i.height);
-        this.ctx.drawImage(i,
+        this.ctx.drawImage(
+          i,
           this.RULER + d.x * this.CELL + (this.CELL - i.width * s) / 2,
           this.RULER + d.y * this.CELL + (this.CELL - i.height * s) / 2,
-          i.width * s, i.height * s
+          i.width * s,
+          i.height * s
         );
       }
+      // ID двери в правом нижнем углу клетки
+      this.ctx.fillStyle = '#fff';
+      this.ctx.font = 'bold 10px monospace';
+      this.ctx.textAlign = 'right';
+      this.ctx.textBaseline = 'bottom';
+      this.ctx.fillText(
+        String(d.doorId ?? 0),
+        this.RULER + d.x * this.CELL + this.CELL - 2,
+        this.RULER + d.y * this.CELL + this.CELL - 2
+      );
     });
 
     this.enemies.forEach(e => {
@@ -598,19 +722,22 @@ const editor = {
   },
 
   testLevel: function() {
-    // Проверяем, есть ли игрок на поле
+    // Проверка игрока
     let hasPlayer = false;
-    wasInEditor = true;
-    for (let y = 0; y < this.H; y++) {
-      for (let x = 0; x < this.W; x++) {
+    for (let y = 0; y < this.H; y++)
+      for (let x = 0; x < this.W; x++)
         if (this.grid[y][x] === '@') hasPlayer = true;
-      }
-    }
 
     if (!hasPlayer) {
       alert("Ошибка: На поле нет игрока (@)! Поставь его перед тестом.");
       return;
     }
+
+    // ⚠️ ДИНАМИЧЕСКИЙ ПОДСЧЕТ МЕДУЗ
+    let jellyfishCount = 0;
+    for (let y = 0; y < this.H; y++)
+      for (let x = 0; x < this.W; x++)
+        if (this.grid[y][x] === '*') jellyfishCount++;
 
     wasInEditor = true;
 
@@ -622,24 +749,27 @@ const editor = {
       enemies: JSON.parse(JSON.stringify(this.enemies)),
       buttons: JSON.parse(JSON.stringify(this.buttons)),
       doors: JSON.parse(JSON.stringify(this.doors)),
-      goal: 1
+      goal: jellyfishCount > 0 ? jellyfishCount : 1 // Если медуз нет - цель 1 (просто дойти)
     };
 
     try {
       world = parseLevel(def);
       if (!world || !world.player) throw new Error("Уровень некорректен");
 
-      world.goal = 1;
+      // ⚠️ ЯВНАЯ ИНИЦИАЛИЗАЦИЯ СЧЕТЧИКА
+      world.collected = 0;
+      world.goal = def.goal;
+
       state = 'playing';
       sceneManager.resetWorldVisuals();
-
       document.getElementById('editor-ui').style.display = 'none';
       document.getElementById('hud').style.display = 'flex';
     } catch (e) {
       console.error("Ошибка запуска теста:", e);
       alert("Не удалось запустить уровень: " + e.message);
+      wasInEditor = false;
     }
-  }
+  },
 };
 
 // ============ ЗАГРУЗКА ЭПИЗОДОВ ============

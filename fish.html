@@ -322,7 +322,14 @@ const editor = {
       const btn = document.createElement('button');
       btn.className = 'tile-btn' + (this.currentCrab===key?' active':'');
 
-      const sw = document.createElement('canvas'); sw.className='tile-swatch'; sw.width=16; sw.height=16;
+      const row = document.createElement('div');
+      row.style.display = 'flex';
+      row.style.alignItems = 'center';
+      row.style.gap = '8px';
+      row.style.width = '100%';
+
+      const sw = document.createElement('canvas');
+      sw.className='tile-swatch'; sw.width=16; sw.height=16;
       const c = sw.getContext('2d'); c.fillStyle='#16202a'; c.fillRect(0,0,16,16);
 
       const img = SPRITES[sprName];
@@ -335,8 +342,41 @@ const editor = {
         c.fillText('C', 8, 8);
       }
 
-      const lbl=document.createElement('span'); lbl.textContent='Краб ('+key+')';
-      btn.appendChild(sw); btn.appendChild(lbl);
+      // Селектор направления первого шага
+      const dirSelect = document.createElement('select');
+      dirSelect.className = 'id-selector';
+      const dirs = [
+        {val:'up', label:'↑'},
+        {val:'right', label:'→'},
+        {val:'down', label:'↓'},
+        {val:'left', label:'←'}
+      ];
+      dirs.forEach(d => {
+        const opt = document.createElement('option');
+        opt.value = d.val;
+        opt.textContent = d.label;
+        if (d.val === this.crabDir) opt.selected = true;
+        dirSelect.appendChild(opt);
+      });
+
+      dirSelect.onchange = () => {
+        this.crabDir = dirSelect.value;
+        // Если сейчас выбран не этот тип краба — выбираем его
+        if (this.currentCrab !== key) {
+          this.currentCrab = key;
+          this.currentElem = null;
+          this.buildPalette();
+          return;
+        }
+        // Если уже выбран этот краб, просто обновляем палитру
+        this.buildPalette();
+      };
+      dirSelect.onclick = (ev) => ev.stopPropagation();
+
+      row.appendChild(sw);
+      row.appendChild(dirSelect);
+      btn.appendChild(row);
+
       btn.onclick = () => { this.currentCrab=key; this.currentElem=null; this.buildPalette(); };
       pal.appendChild(btn);
     });
@@ -386,11 +426,28 @@ const editor = {
       }
       idSelect.onchange = () => {
         const val = parseInt(idSelect.value);
-        if (type === 'button') this.buttonId = val;
-        else this.doorId = val;
+        if (type === 'button') {
+          this.buttonId = val;
+          // Если сейчас выбран не инструмент кнопки — выбираем его
+          if (this.currentElem !== 'button') {
+            this.currentElem = 'button';
+            this.currentCrab = null;
+            this.buildPalette(); // Перерисовываем палитру, чтобы обновить активный класс
+            return; // Выходим, чтобы не дублировать логику ниже
+          }
+        } else {
+          this.doorId = val;
+          // Если сейчас выбран не инструмент двери — выбираем его
+          if (this.currentElem !== 'door') {
+            this.currentElem = 'door';
+            this.currentCrab = null;
+            this.buildPalette();
+            return;
+          }
+        }
+        // Если инструмент уже выбран, просто перерисовываем палитру (чтобы обновить галочки/селекторы)
+        this.buildPalette();
       };
-      // Чтобы клик по селектору не переключал инструмент случайно
-      idSelect.onclick = (ev) => ev.stopPropagation();
 
       row.appendChild(sw);
       row.appendChild(idSelect);
@@ -408,7 +465,17 @@ const editor = {
         cb.id = 'door-open-inline';
         cb.checked = this.doorOpen;
         cb.style.margin = '0';
-        cb.onchange = () => { this.doorOpen = cb.checked; };
+        cb.onchange = () => {
+          this.doorOpen = cb.checked;
+        // Если вдруг инструмент не дверь (хотя это маловероятно), переключаем
+          if (this.currentElem !== 'door') {
+            this.currentElem = 'door';
+            this.currentCrab = null;
+            this.buildPalette();
+          } else {
+            this.buildPalette();
+          }
+      };
         cb.onclick = (ev) => ev.stopPropagation();
 
         const lbl = document.createElement('label');

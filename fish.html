@@ -106,32 +106,6 @@
 
     <div id="editor-right">
       <h3 style="color:#9cf; margin:0 0 8px;">Свойства</h3>
-
-      <!-- Настройки для кнопок и дверей -->
-      <div style="background:#223040; padding:8px; border-radius:4px; margin-bottom:8px; font-size:12px;">
-        <div style="margin-bottom:6px;">
-          <label style="color:#9cf; display:block; margin-bottom:2px;">🔘 ID двери для кнопки:</label>
-          <input type="number" id="btn-door-id" min="0" max="99" value="0"
-                 style="width:100%; box-sizing:border-box;"
-                 onchange="editor.buttonId = parseInt(this.value)||0">
-        </div>
-
-        <div style="margin-bottom:6px;">
-          <label style="color:#9cf; display:block; margin-bottom:2px;">🚪 ID устанавливаемой двери:</label>
-          <input type="number" id="door-id-input" min="0" max="99" value="0"
-                 style="width:100%; box-sizing:border-box;"
-                 onchange="editor.doorId = parseInt(this.value)||0">
-        </div>
-
-        <div>
-          <label style="color:#9cf; cursor:pointer; display:flex; align-items:center; gap:4px;">
-            <input type="checkbox" id="door-open"
-                   onchange="editor.doorOpen = this.checked">
-            Установить открытой
-          </label>
-        </div>
-      </div>
-
       <div id="editor-props" style="font-size:12px; color:#cde; line-height:1.5;">
         ЛКМ — поставить<br>ПКМ — стереть<br><br>
         Выберите элемент в палитре слева.
@@ -643,11 +617,26 @@ const editor = {
   },
 
   saveLevel: function() {
-    let ascii=""; for(let y=0;y<this.H;y++) ascii+=this.grid[y].join('')+"\n";
-    const data={ascii:ascii.trim(),enemies:this.enemies,buttons:this.buttons,doors:this.doors,goal:1};
-    const a=document.createElement('a');
-    a.href="data:text/json;charset=utf-8,"+encodeURIComponent(JSON.stringify(data,null,2));
-    a.download=`custom-level-${new Date().toISOString().slice(0,10)}.json`;
+    let ascii = "";
+    for (let y = 0; y < this.H; y++) ascii += this.grid[y].join('') + "\n";
+
+    // Считаем реальное количество медуз на поле
+    let jellyfishCount = 0;
+    for (let y = 0; y < this.H; y++)
+      for (let x = 0; x < this.W; x++)
+        if (this.grid[y][x] === '*') jellyfishCount++;
+
+    const data = {
+      ascii: ascii.trim(),
+      enemies: JSON.parse(JSON.stringify(this.enemies)),
+      buttons: this.buttons.map(b => ({ ...b, doorId: Number(b.doorId ?? 0) })),
+      doors: this.doors.map(d => ({ ...d, doorId: Number(d.doorId ?? 0), open: !!d.open })),
+      goal: jellyfishCount
+    };
+
+    const a = document.createElement('a');
+    a.href = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(data, null, 2));
+    a.download = `custom-level-${new Date().toISOString().slice(0,10)}.json`;
     document.body.appendChild(a); a.click(); a.remove();
   },
 
@@ -749,7 +738,7 @@ const editor = {
       enemies: JSON.parse(JSON.stringify(this.enemies)),
       buttons: JSON.parse(JSON.stringify(this.buttons)),
       doors: JSON.parse(JSON.stringify(this.doors)),
-      goal: jellyfishCount > 0 ? jellyfishCount : 1 // Если медуз нет - цель 1 (просто дойти)
+      goal: jellyfishCount
     };
 
     try {
@@ -802,16 +791,26 @@ function updateLogic(dt) {
   if(state==='menu'||state==='finished'||state==='editor') return;
   window.animTime=animTime; animTime+=dt;
 
+  // === Анимация шага игрока ВСЕГДА, даже при won/dead ===
+  const p = world.player;
+  if(p.moveT<1) {
+    p.moveT=Math.min(1,p.moveT+dt/Math.max(0.0001,p.moveDur));
+    if(p.moveT>=1){p.vx=p.x;p.vy=p.y;p.fromX=p.x;p.fromY=p.y;}
+    else{p.vx=lerp(p.fromX,p.x,p.moveT);p.vy=lerp(p.fromY,p.y,p.moveT);}
+  }
+  updateAngle(p,dt);
+
   if(state==='won'&&winTimer>0) {
+    // Ждём, пока рыбка доплывёт до медузы, и только потом отсчитываем паузу
+    if (p.moveT < 1) return;
     winTimer-=dt;
     if(winTimer<=0) {
-      // Проверяем флаг вместо DOM
       if (wasInEditor) {
          state = 'editor';
          document.getElementById('editor-ui').style.display='block';
          document.getElementById('hud').style.display='none';
          editor.draw();
-         wasInEditor = false; // Сбрасываем после возврата
+         wasInEditor = false;
       } else {
          sceneManager.nextLevel();
       }
@@ -820,18 +819,6 @@ function updateLogic(dt) {
   }
 
   if (state === 'dead') {
-  if (wasInEditor) {
-    // Если умерли в тесте — сразу возвращаемся в редактор
-    state = 'editor';
-    document.getElementById('editor-ui').style.display = 'block';
-    document.getElementById('hud').style.display = 'none';
-    editor.draw();
-    wasInEditor = false; // Сбрасываем флаг
-    return; // Прерываем дальнейшую обработку смерти
-  }
-
-    // === ОБРАБОТКА НЕХВАТКИ МЕДУЗ В ТЕСТЕ ===
-  if (state === 'lost_goal') {
     if (wasInEditor) {
       state = 'editor';
       document.getElementById('editor-ui').style.display = 'block';
@@ -841,15 +828,12 @@ function updateLogic(dt) {
       return;
     }
   }
-}
-  updateButtonsAndDoors(world);
 
-  const p=world.player;
-  if(p.moveT<1) { p.moveT=Math.min(1,p.moveT+dt/Math.max(0.0001,p.moveDur));
-    if(p.moveT>=1){p.vx=p.x;p.vy=p.y;p.fromX=p.x;p.fromY=p.y;}
-    else{p.vx=lerp(p.fromX,p.x,p.moveT);p.vy=lerp(p.fromY,p.y,p.moveT);}
+  if (state === 'lost_goal') {
+    return;
   }
-  updateAngle(p,dt);
+
+  updateButtonsAndDoors(world);
 
   if(p.moveT>=1&&p.angleT>=1&&(state==='playing'||state==='tutorial')) {
     const dir=readHeldDirection();
@@ -895,7 +879,11 @@ function renderScene() {
   ctx.fillStyle='#1b2430'; ctx.fillRect(0,0,canvas.width,canvas.height);
   if(world) renderWorld(ctx,world,animTime,state);
   if(state==='menu') drawMenuUI();
-  else if(state!=='playing'&&state!=='tutorial') drawGameOverlay();
+  else if(state!=='playing'&&state!=='tutorial') {
+    // Ждём, пока рыбка доплывёт до клетки, прежде чем показать оверлей
+    const stepDone = !world || !world.player || world.player.moveT >= 1;
+    if (stepDone) drawGameOverlay();
+  }
   updateHUD();
 }
 

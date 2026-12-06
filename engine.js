@@ -126,6 +126,7 @@ function parseLevel(levelDef) {
             const ch = lines[y][x] ?? '#';
             let t = '.';
             switch (ch) {
+                case ' ': t = ' '; break;
                 case '#': t = '#'; break;
                 case '*': t = '*'; jellyfish.add(x+','+y); totalJelly++; break;
                 case '~': t = '~'; break;
@@ -510,8 +511,13 @@ function renderWorld(ctx, world, animTime, state) {
     ctx.save();
     ctx.translate(offsetX, offsetY);
 
-    ctx.fillStyle = COLOR_FLOOR;
-    ctx.fillRect(0, 0, world.w * TILE, world.h * TILE);
+    for (let y = 0; y < world.h; y++) {
+        for (let x = 0; x < world.w; x++) {
+            if (tileAt(world, x, y) === ' ') continue;
+            ctx.fillStyle = COLOR_FLOOR;
+            ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
+        }
+    }
 
     for (let y = 0; y < world.h; y++) {
         for (let x = 0; x < world.w; x++) {

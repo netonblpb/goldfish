@@ -122,19 +122,41 @@ function parseLevel(levelDef) {
 
     for (let y = 0; y < h; y++) {
         tiles[y] = [];
+        const line = lines[y] || '';
         for (let x = 0; x < w; x++) {
-            const ch = lines[y][x] ?? '#';
+            const ch = (x < line.length) ? line[x] : ' ';
             let t = '.';
+
             switch (ch) {
-                case ' ': t = ' '; break;
+                case ' ':
+                case '=':
+                    t = ' ';
+                    break;
+
                 case '#': t = '#'; break;
+                case '.': t = '.'; break;
                 case '*': t = '*'; jellyfish.add(x+','+y); totalJelly++; break;
                 case '~': t = '~'; break;
+
                 case 'x': t = '.'; mines.push({x, y, radius:0, exploded:false, pendingExplode:false}); break;
                 case 'X': t = '.'; mines.push({x, y, radius:1, exploded:false, pendingExplode:false}); break;
+
                 case 'O': stones.push({x, y}); break;
-                case '@': player = {x, y, dir:0}; break;
+
+                case '@':
+                    player = {x, y, dir:0};
+                    t = '.';
+                    break;
+
+                case 'E':
+                    exit = { x, y, active: false, justOpened: false };
+                    t = '.';
+                    break;
+
+                default:
+                    t = '.';
             }
+
             tiles[y][x] = t;
         }
     }

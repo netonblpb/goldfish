@@ -123,10 +123,10 @@ let tutorialIndex = -1;
 let wasInEditor = false;
 
 const TUTORIAL_LEVELS = [
-  { id:'t1', ascii:`##########\n#        #\n#   *    #\n#   @    #\n#        #\n##########`, enemies:[], goal:1, hint:"Стрелки/WASD. Собери медузу!" },
-  { id:'t2', ascii:`##########\n#        #\n#  O     #\n#  @     #\n#        #\n##########`, enemies:[], goal:0, hint:"Толкай камни (O)." },
-  { id:'t3', ascii:`##########\n#        #\n#  >     #\n#  @     #\n#        #\n##########`, enemies:[{x:2,y:2,kind:'patrol',dir:'right'}], goal:0, hint:"Краб-патруль ходит прямо." },
-  { id:'t4', ascii:`##########\n#        #\n#  L     #\n#  @     #\n#        #\n##########`, enemies:[{x:2,y:2,kind:'claw',clawSide:'left',dir:'up'}], goal:0, hint:"Краб с клешнёй поворачивает." }
+  { id:'t1', ascii:`##########\n#........#\n#...*....#\n#...@....#\n#........#\n##########`, enemies:[], goal:1, hint:"Стрелки/WASD. Собери медузу!" },
+  { id:'t2', ascii:`##########\n#........#\n#..O.....#\n#..@.....#\n#........#\n##########`, enemies:[], goal:0, hint:"Толкай камни (O)." },
+  { id:'t3', ascii:`##########\n#........#\n#..>.....#\n#..@.....#\n#........#\n##########`, enemies:[{x:2,y:2,kind:'patrol',dir:'right'}], goal:0, hint:"Краб-патруль ходит прямо." },
+  { id:'t4', ascii:`##########\n#........#\n#..L.....#\n#..@.....#\n#........#\n##########`, enemies:[{x:2,y:2,kind:'claw',clawSide:'left',dir:'up'}], goal:0, hint:"Краб с клешнёй поворачивает." }
 ];
 
 let world, state='menu', canvas, ctx, lastTime=0, animTime=0, winTimer=0;
@@ -269,7 +269,7 @@ const editor = {
     pal.appendChild(h3Tiles);
 
     const tiles = [
-      {ch:' ', name:'Пусто', sprite:null},
+      {ch:'=', name:'Пусто', sprite:null},
       {ch:'#',name:'Стена',sprite:'wall'}, {ch:'.',name:'Пол',sprite:null},
       {ch:'*',name:'Медуза',sprite:'jellyfish1'}, {ch:'~',name:'Водоросли',sprite:'weed1'},
       {ch:'O',name:'Камень',sprite:'stone'}, {ch:'x',name:'Мина',sprite:'bomb'},
@@ -545,8 +545,8 @@ const editor = {
       this.doors.push({ x: c.x, y: c.y, doorId: this.doorId, open: this.doorOpen });
     }
     // 4. Тайл "Пусто" (удаляет пол)
-    else if (this.currentTile === ' ') {
-      this.grid[c.y][c.x] = ' ';
+    else if (this.currentTile === '=') {
+      this.grid[c.y][c.x] = '=';
     }
     // 5. Обычные тайлы (стена, пол, медуза и т.д.)
     else {
@@ -575,7 +575,7 @@ const editor = {
         const ch = this.grid[y][x];
 
         // Рисуем пол ТОЛЬКО если это не "Пусто" (' ')
-        if (ch !== ' ') {
+        if (ch !== '=') {
           this.ctx.fillStyle = '#1a7a8a';
           this.ctx.fillRect(px, py, this.CELL, this.CELL);
         }

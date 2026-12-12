@@ -123,10 +123,10 @@ let tutorialIndex = -1;
 let wasInEditor = false;
 
 const TUTORIAL_LEVELS = [
-  { id:'t1', ascii:`##########\n#........#\n#...*....#\n#...@....#\n#........#\n##########`, enemies:[], goal:1, hint:"Стрелки/WASD. Собери медузу!" },
-  { id:'t2', ascii:`##########\n#........#\n#..O.....#\n#..@.....#\n#........#\n##########`, enemies:[], goal:0, hint:"Толкай камни (O)." },
-  { id:'t3', ascii:`##########\n#........#\n#..>.....#\n#..@.....#\n#........#\n##########`, enemies:[{x:2,y:2,kind:'patrol',dir:'right'}], goal:0, hint:"Краб-патруль ходит прямо." },
-  { id:'t4', ascii:`##########\n#........#\n#..L.....#\n#..@.....#\n#........#\n##########`, enemies:[{x:2,y:2,kind:'claw',clawSide:'left',dir:'up'}], goal:0, hint:"Краб с клешнёй поворачивает." }
+  { id:'t1', ascii:`##########\n#........#\n#...*....#\n#...@....#\n#.......E#\n##########`, enemies:[], goal:1, hint:"Стрелки/WASD. Собери медузу!" },
+  { id:'t2', ascii:`##########\n#........#\n#..O.....#\n#..@.....#\n#.......E#\n##########`, enemies:[], goal:0, hint:"Толкай камни (O)." },
+  { id:'t3', ascii:`##########\n#........#\n#..>.....#\n#..@...E.#\n#........#\n##########`, enemies:[{x:2,y:2,kind:'patrol',dir:'right'}], goal:0, hint:"Краб-патруль ходит прямо." },
+  { id:'t4', ascii:`##########\n#........#\n#..L.....#\n#..@...E.#\n#........#\n##########`, enemies:[{x:2,y:2,kind:'claw',clawSide:'left',dir:'up'}], goal:0, hint:"Краб с клешнёй поворачивает." }
 ];
 
 let world, state='menu', canvas, ctx, lastTime=0, animTime=0, winTimer=0;
@@ -768,7 +768,6 @@ const editor = {
         wasInEditor = false;
 
         this.draw();
-        console.log("Уровень загружен:", file.name);
       } catch (err) {
         alert("Ошибка загрузки: " + err.message);
       }
@@ -855,36 +854,43 @@ function gameLoop(t) {
 }
 
 function updateLogic(dt) {
-  if(state==='menu'||state==='finished'||state==='editor') return;
-  window.animTime=animTime; animTime+=dt;
+  if (state === 'menu' || state === 'finished' || state === 'editor') return;
+
+  window.animTime = animTime;
+  animTime += dt;
 
   // === Анимация шага игрока ВСЕГДА, даже при won/dead ===
   const p = world.player;
-  if(p.moveT<1) {
-    p.moveT=Math.min(1,p.moveT+dt/Math.max(0.0001,p.moveDur));
-    if(p.moveT>=1){p.vx=p.x;p.vy=p.y;p.fromX=p.x;p.fromY=p.y;}
-    else{p.vx=lerp(p.fromX,p.x,p.moveT);p.vy=lerp(p.fromY,p.y,p.moveT);}
+  if (p.moveT < 1) {
+    p.moveT = Math.min(1, p.moveT + dt / Math.max(0.0001, p.moveDur));
+    if (p.moveT >= 1) {
+      p.vx = p.x; p.vy = p.y; p.fromX = p.x; p.fromY = p.y;
+    } else {
+      p.vx = lerp(p.fromX, p.x, p.moveT);
+      p.vy = lerp(p.fromY, p.y, p.moveT);
+    }
   }
-  updateAngle(p,dt);
+  updateAngle(p, dt);
 
-  if(state==='won'&&winTimer>0) {
-    // Ждём, пока рыбка доплывёт до медузы, и только потом отсчитываем паузу
-    if (p.moveT < 1) return;
-    winTimer-=dt;
-    if(winTimer<=0) {
+  // Обработка состояния победы (таймер ожидания)
+  if (state === 'won' && winTimer > 0) {
+    if (p.moveT < 1) return; // Ждем окончания анимации движения
+    winTimer -= dt;
+    if (winTimer <= 0) {
       if (wasInEditor) {
-         state = 'editor';
-         document.getElementById('editor-ui').style.display='block';
-         document.getElementById('hud').style.display='none';
-         editor.draw();
-         wasInEditor = false;
+        state = 'editor';
+        document.getElementById('editor-ui').style.display = 'block';
+        document.getElementById('hud').style.display = 'none';
+        editor.draw();
+        wasInEditor = false;
       } else {
-         sceneManager.nextLevel();
+        sceneManager.nextLevel();
       }
     }
     return;
   }
 
+  // Обработка смерти
   if (state === 'dead') {
     if (wasInEditor) {
       state = 'editor';
@@ -896,42 +902,112 @@ function updateLogic(dt) {
     }
   }
 
+  // Если цель недостижима - стоп
   if (state === 'lost_goal') {
     return;
   }
 
+  // Обновление кнопок и дверей
   updateButtonsAndDoors(world);
 
-  if(p.moveT>=1&&p.angleT>=1&&(state==='playing'||state==='tutorial')) {
-    const dir=readHeldDirection();
-    if(dir) {
-      const res=tryMovePlayer(world,dir[0],dir[1],state);
-      if(res?.newState) state=res.newState;
-      if(state==='won') winTimer=2.0;
+  // === ПРОВЕРКА АКТИВАЦИИ ВЫХОДА ===
+  if (world.exit && !world.exit.active) {
+    if (world.goal === 0 || world.collected >= world.goal) {
+      world.exit.active = true;
+      world.exit.justOpened = true;
+
+      // Удаляем камень, если он лежал на месте выхода ДО его открытия
+      const ex = world.exit;
+      const stoneIdx = world.stones.findIndex(s => s.x === ex.x && s.y === ex.y);
+      if (stoneIdx !== -1) {
+        world.stones.splice(stoneIdx, 1);
+        console.log("Камень уничтожен выходом (при открытии)!");
+      }
     }
   }
 
+  // === НОВОЕ: Удаление камней, заехавших на уже открытый выход ===
+  if (world.exit && world.exit.active) {
+      const ex = world.exit;
+
+      // Фильтруем массив: удаляем только те камни, которые:
+      // 1. Находятся на координатах выхода
+      // 2. И ЗАВЕРШИЛИ свою анимацию движения (moveT >= 1)
+      world.stones = world.stones.filter(s => {
+          const isOnExit = (s.x === ex.x && s.y === ex.y);
+          const isMoving = (s.moveT < 1);
+
+          // Если камень на выходе И он еще движется -> ОСТАВЛЯЕМ его (пусть доедет)
+          if (isOnExit && isMoving) {
+              return true;
+          }
+
+          // Если камень на выходе И он остановился -> УДАЛЯЕМ его
+          if (isOnExit && !isMoving) {
+              return false;
+          }
+
+          // Во всех остальных случаях (не на выходе) -> оставляем
+          return true;
+      });
+  }
+
+  // Движение игрока
+  if (p.moveT >= 1 && p.angleT >= 1 && (state === 'playing' || state === 'tutorial')) {
+    const dir = readHeldDirection();
+    if (dir) {
+      const res = tryMovePlayer(world, dir[0], dir[1], state);
+      if (res?.newState) state = res.newState;
+      if (state === 'won') winTimer = 2.0;
+    }
+  }
+
+  // Логика камней
   world.stones.forEach(s => {
-    if(s.moveT<1){s.moveT=Math.min(1,s.moveT+dt/Math.max(0.0001,s.moveDur));
-      if(s.moveT>=1){s.vx=s.x;s.vy=s.y;s.fromX=s.x;s.fromY=s.y;}
-      else{s.vx=lerp(s.fromX,s.x,s.moveT);s.vy=lerp(s.fromY,s.y,s.moveT);}
+    if (s.moveT < 1) {
+      s.moveT = Math.min(1, s.moveT + dt / Math.max(0.0001, s.moveDur));
+      if (s.moveT >= 1) {
+        s.vx = s.x; s.vy = s.y; s.fromX = s.x; s.fromY = s.y;
+      } else {
+        s.vx = lerp(s.fromX, s.x, s.moveT);
+        s.vy = lerp(s.fromY, s.y, s.moveT);
+      }
     }
-    if(s.spinTarget!==undefined){if(s.moveT<1)s.spinAngle=s.spinTarget*s.moveT;else if(s.spinAngle!==0){s.spinAngle=0;s.spinTarget=0;}}
+    if (s.spinTarget !== undefined) {
+      if (s.moveT < 1) s.spinAngle = s.spinTarget * s.moveT;
+      else if (s.spinAngle !== 0) {
+        s.spinAngle = 0; s.spinTarget = 0;
+      }
+    }
   });
 
+  // Логика врагов
   world.enemies.forEach(e => {
-    if(!e.alive)return;
-    if(e.moveT<1){e.moveT=Math.min(1,e.moveT+dt/Math.max(0.0001,e.moveDur));
-      if(e.moveT>=1){state=finishEnemyMove(world,e,state);e.vx=e.x;e.vy=e.y;e.fromX=e.x;e.fromY=e.y;}
-      else{const tx=e.pending?e.pending.x:e.x,ty=e.pending?e.pending.y:e.y;e.vx=lerp(e.fromX,tx,e.moveT);e.vy=lerp(e.fromY,ty,e.moveT);}
+    if (!e.alive) return;
+    if (e.moveT < 1) {
+      e.moveT = Math.min(1, e.moveT + dt / Math.max(0.0001, e.moveDur));
+      if (e.moveT >= 1) {
+        state = finishEnemyMove(world, e, state);
+        e.vx = e.x; e.vy = e.y; e.fromX = e.x; e.fromY = e.y;
+      } else {
+        const tx = e.pending ? e.pending.x : e.x;
+        const ty = e.pending ? e.pending.y : e.y;
+        e.vx = lerp(e.fromX, tx, e.moveT);
+        e.vy = lerp(e.fromY, ty, e.moveT);
+      }
     }
-    updateAngle(e,dt);
-    if(e.moveT>=1&&e.angleT>=1&&(state==='playing'||state==='tutorial')) stepEnemy(world,e);
+    updateAngle(e, dt);
+    if (e.moveT >= 1 && e.angleT >= 1 && (state === 'playing' || state === 'tutorial')) {
+      stepEnemy(world, e);
+    }
   });
 
-  world.effects.forEach(fx=>fx.t+=dt/fx.dur);
-  world.effects=world.effects.filter(fx=>fx.t<1);
-  world.mines.filter(m=>m.pendingExplode&&!m.exploded&&animTime>=m.explodeAt).forEach(m=>state=explode(world,m,state));
+  // Эффекты и мины
+  world.effects.forEach(fx => fx.t += dt / fx.dur);
+  world.effects = world.effects.filter(fx => fx.t < 1);
+  world.mines
+    .filter(m => m.pendingExplode && !m.exploded && animTime >= m.explodeAt)
+    .forEach(m => state = explode(world, m, state));
 }
 
 function readHeldDirection() {
@@ -955,27 +1031,54 @@ function renderScene() {
 }
 
 function drawMenuUI() {
-  ctx.fillStyle='rgba(10,15,20,0.92)'; ctx.fillRect(0,0,canvas.width,canvas.height);
-  const mw=400,mh=300,mx=(canvas.width-mw)/2,my=(canvas.height-mh)/2;
-  ctx.strokeStyle='#4fd1ff';ctx.lineWidth=4;ctx.strokeRect(mx,my,mw,mh);
-  ctx.fillStyle='#1b2430';ctx.fillRect(mx+2,my+2,mw-4,mh-4);
-  ctx.textAlign='center';ctx.fillStyle='#4fd1ff';ctx.font='bold 32px monospace';
-  ctx.fillText('РЫБКА И КРАБ',canvas.width/2,my+60);
-  ctx.fillStyle='#dde';ctx.font='16px monospace';
-  ctx.fillText('Головоломка в стиле Boulder Dash',canvas.width/2,my+90);
+  // Увеличили рамку меню для лучшего вида
+  const mw = 500, mh = 380;
+  const mx = (canvas.width - mw) / 2;
+  const my = (canvas.height - mh) / 2;
 
-  const bw=220,bh=40,sx=(canvas.width-bw)/2;
-  const drawBtn=(txt,y,col)=>{
-    ctx.fillStyle='#2c4055';ctx.fillRect(sx,y,bw,bh);
-    ctx.strokeStyle=col;ctx.lineWidth=2;ctx.strokeRect(sx,y,bw,bh);
-    ctx.fillStyle='#fff';ctx.font='bold 18px monospace';ctx.fillText(txt,canvas.width/2,y+27);
+  ctx.fillStyle = 'rgba(10,15,20,0.92)';
+  ctx.fillRect(0, 0, canvas.width, canvas.height); // Фон затемнения
+
+  ctx.strokeStyle = '#4fd1ff';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(mx, my, mw, mh); // Рамка
+
+  ctx.fillStyle = '#1b2430';
+  ctx.fillRect(mx + 2, my + 2, mw - 4, mh - 4); // Внутренний фон
+
+  // Заголовок (чуть выше подняли для красоты)
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#4fd1ff';
+  ctx.font = 'bold 36px monospace'; // Шрифт чуть крупнее
+  ctx.fillText('РЫБКА И КРАБ', canvas.width / 2, my + 70);
+
+  ctx.fillStyle = '#dde';
+  ctx.font = '18px monospace'; // Подзаголовок тоже чуть крупнее
+  ctx.fillText('Головоломка в стиле Boulder Dash', canvas.width / 2, my + 105);
+
+  // Кнопки (расположение подстроим под новую высоту)
+  const bw = 260, bh = 50; // Кнопки тоже чуть шире и выше
+  const sx = (canvas.width - bw) / 2;
+
+  const drawBtn = (txt, y, col) => {
+    ctx.fillStyle = '#2c4055';
+    ctx.fillRect(sx, y, bw, bh);
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(sx, y, bw, bh);
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 20px monospace'; // Текст кнопок крупнее
+    ctx.fillText(txt, canvas.width / 2, y + 32);
   };
-  drawBtn('[ENTER] Играть',my+140,'#4fd1ff');
-  drawBtn('[T] Обучение',my+200,'#ffd24a');
-  drawBtn('[E] Редактор',my+260,'#3fbf5f');
 
-  ctx.font='12px monospace';ctx.fillStyle='#789';
-  ctx.fillText('Стрелки/WASD | R — рестарт | M — меню',canvas.width/2,canvas.height-20);
+  // Сместили кнопки ниже из-за увеличенного заголовка
+  drawBtn('[ENTER] Играть', my + 160, '#4fd1ff');
+  drawBtn('[T] Обучение', my + 230, '#ffd24a');
+  drawBtn('[E] Редактор', my + 300, '#3fbf5f');
+
+  ctx.font = '12px monospace';
+  ctx.fillStyle = '#789';
+  ctx.fillText('Стрелки/WASD | R — рестарт | M — меню', canvas.width / 2, canvas.height - 20);
 }
 
 function drawGameOverlay() {

@@ -53,6 +53,7 @@ const SPRITE_PATHS = {
     doorClosed:    ASSET_DIR + 'door-closed.png',
     doorOpen:      ASSET_DIR + 'door-open.png',
     doorBroken:    ASSET_DIR + 'door-broken.png',
+    exit:          ASSET_DIR + 'exit.png',
 };
 const CRAB_SPRITE_FACING = 'up';
 const CRAB_PATROL_FACING = 'up';
@@ -119,6 +120,7 @@ function parseLevel(levelDef) {
     const jellyfish = new Set();
     let player = null;
     let totalJelly = 0;
+    let exit = null;
 
     for (let y = 0; y < h; y++) {
         tiles[y] = [];
@@ -179,7 +181,9 @@ function parseLevel(levelDef) {
     });
 
     return { w, h, tiles, stones, enemies, player, mines, jellyfish, totalJelly,
-        collected: 0, effects: [], buttons, doors };
+        collected: 0, effects: [], buttons, doors,
+        exit: exit
+    };
 }
 
 function initVisual(obj) {
@@ -242,11 +246,16 @@ function isFreeForStone(world, x, y) {
 }
 function canPlayerEnter(world, x, y) {
     if (!inBounds(world, x, y)) return false;
+
     const t = tileAt(world, x, y);
-    if (t === '#' || t === '~') return false;
-    if (isClosedDoorAt(world, x, y)) return false;
-    if (stoneAt(world, x, y)) return false;
-    if (enemyAt(world, x, y)) return false;
+    const exit = world.exit;
+
+    // 2. Стандартные препятствия
+    if (t === '#' || t === '~') return false; // Стены и водоросли
+    if (isClosedDoorAt(world, x, y)) return false; // Закрытая дверь
+    if (stoneAt(world, x, y)) return false; // Камень (его нельзя пройти, только толкнуть)
+    if (enemyAt(world, x, y)) return false; // Враг
+
     return true;
 }
 function canPlayerEnterIgnoringStone(world, x, y) {
@@ -286,45 +295,80 @@ function tryMovePlayer(world, dx, dy, state) {
     const nx = p.x + dx, ny = p.y + dy;
 
     const st = stoneAt(world, nx, ny);
+
+    let stoneTargetX = -1, stoneTargetY = -1;
+
     if (st) {
         if (!canPlayerEnterIgnoringStone(world, nx, ny)) return false;
-        const sx = nx + dx, sy = ny + dy;
-        if (!isFreeForStone(world, sx, sy)) return false;
+        stoneTargetX = nx + dx;
+        stoneTargetY = ny + dy;
+
+        // === ПРОВЕРКА: Нельзя толкать камень на медузу ===
+        const jellyKey = stoneTargetX + ',' + stoneTargetY;
+        if (world.jellyfish.has(jellyKey)) {
+            return false;
+        }
+
+        // === ИЗМЕНЕНИЕ: Убрали мгновенное удаление при попадании в выход ===
+        // Теперь камень просто едет туда, если место свободно.
+        // Так как под выходом тайл '.', isFreeForStone должен пропустить его (вода = свободно).
+        if (!isFreeForStone(world, stoneTargetX, stoneTargetY)) return false;
+
+        // Обычное перемещение камня (теперь он может заехать на выход)
         st.fromX = st.x; st.fromY = st.y;
-        st.x = sx; st.y = sy;
+        st.x = stoneTargetX; st.y = stoneTargetY;
         st.moveT = 0; st.moveDur = STONE_ANIM_DUR;
         st.spinStart = 0;
         st.spinTarget = STONE_SPIN_TURNS * Math.PI * 2;
+
+        // Движение игрока
+        p.fromX = p.x; p.fromY = p.y;
+        p.x = nx; p.y = ny;
+        p.moveT = 0; p.moveDur = PLAYER_STEP_DUR;
+        p.dir = DIRS.findIndex(d => d.x === dx && d.y === dy);
+        setTargetAngle(p, p.dir, FISH_SPRITE_FACING, 0);
+
     } else {
+        // Нет камня, обычная проверка проходимости
         if (!canPlayerEnter(world, nx, ny)) return false;
+
+        p.fromX = p.x; p.fromY = p.y;
+        p.x = nx; p.y = ny;
+        p.moveT = 0; p.moveDur = PLAYER_STEP_DUR;
+        p.dir = DIRS.findIndex(d => d.x === dx && d.y === dy);
+        setTargetAngle(p, p.dir, FISH_SPRITE_FACING, 0);
     }
 
-    p.fromX = p.x; p.fromY = p.y;
-    p.x = nx; p.y = ny;
-    p.moveT = 0; p.moveDur = PLAYER_STEP_DUR;
-    p.dir = DIRS.findIndex(d => d.x === dx && d.y === dy);
-    setTargetAngle(p, p.dir, FISH_SPRITE_FACING, 0);
-
+    // Проверка мин
     const m = mineAt(world, nx, ny);
     if (m) { explode(world, m, state); killPlayer(state); return true; }
 
+    // Сбор медуз
     if (collectJelly(world, nx, ny)) {
         world.collected++;
-        if (world.collected >= world.goal) {
-            state = 'won'; // Внимание: примитивный тип не изменится снаружи, нужно возвращать новое состояние
-            return { moved: true, newState: 'won' };
+        if (!world.exit) {
+            if (world.collected >= world.goal) {
+                return { moved: true, newState: 'won' };
+            }
         }
     }
+
+    // Проверка входа в выход (Победа)
+    const exit = world.exit;
+    if (exit && exit.x === nx && exit.y === ny && exit.active) {
+        return { moved: true, newState: 'won' };
+    }
+
     if (!canStillReachGoal(world)) {
         return { moved: true, newState: 'lost_goal' };
     }
 
     updateButtonsAndDoors(world);
 
-    // Авто-победа в обучении
-    if (state === 'tutorial' && world.goal === 0) {
+    if (state === 'tutorial' && world.goal === 0 && !world.exit) {
         return { moved: true, newState: 'won' };
     }
+
     return { moved: true, newState: state };
 }
 
@@ -558,6 +602,20 @@ function renderWorld(ctx, world, animTime, state) {
         else               { spr = 'doorClosed'; color = COLOR_DOOR_CL; }
         if (spr === 'doorBroken' && !SPRITES['doorBroken']) spr = 'doorOpen';
         drawSprite(ctx, spr, d.x, d.y, 0, color, TILE*0.45);
+    }
+
+    // === ОТРИСОВКА ВЫХОДА ===
+    if (world.exit && world.exit.active) {
+        const ex = world.exit;
+        let sprName = 'exit';
+
+        // Если нет своего спрайта, берем открытую дверь
+        if (!SPRITES[sprName]) {
+            sprName = 'doorOpen';
+        }
+
+        drawSprite(ctx, sprName, ex.x, ex.y, 0, '#4fd1ff', TILE*0.45);
+        // Никакого мерцания, просто рисуем спрайт
     }
 
     for (const m of world.mines) {

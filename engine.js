@@ -242,6 +242,9 @@ function isFreeForStone(world, x, y) {
     if (stoneAt(world, x, y)) return false;
     if (enemyAt(world, x, y)) return false;
     if (isPlayerAt(world, x, y)) return false;
+    if (mineAt(world, x, y)) {
+        return false;
+    }
     return true;
 }
 function canPlayerEnter(world, x, y) {
@@ -309,9 +312,6 @@ function tryMovePlayer(world, dx, dy, state) {
             return false;
         }
 
-        // === ИЗМЕНЕНИЕ: Убрали мгновенное удаление при попадании в выход ===
-        // Теперь камень просто едет туда, если место свободно.
-        // Так как под выходом тайл '.', isFreeForStone должен пропустить его (вода = свободно).
         if (!isFreeForStone(world, stoneTargetX, stoneTargetY)) return false;
 
         // Обычное перемещение камня (теперь он может заехать на выход)
@@ -341,7 +341,16 @@ function tryMovePlayer(world, dx, dy, state) {
 
     // Проверка мин
     const m = mineAt(world, nx, ny);
-    if (m) { explode(world, m, state); killPlayer(state); return true; }
+    if (m) {
+
+        explode(world, m, state);
+
+        if (!world.player.alive) {
+            return { moved: true, newState: 'dead' };
+        }
+
+        return { moved: true, newState: state };
+    }
 
     // Сбор медуз
     if (collectJelly(world, nx, ny)) {
@@ -429,34 +438,43 @@ function finishEnemyMove(world, e, state) {
 }
 
 function explode(world, mine, state) {
-    if (mine.exploded) return;
+    if (mine.exploded) return; // Уже взорвана
+
     mine.exploded = true;
     world.mines = world.mines.filter(m => m !== mine);
 
     world.effects.push({ x: mine.x, y: mine.y, t: 0, dur: EXPLOSION_DUR });
     const r = mine.radius;
 
-    for (let dy = -r; dy <= r; dy++)
+    for (let dy = -r; dy <= r; dy++) {
         for (let dx = -r; dx <= r; dx++) {
             const x = mine.x + dx, y = mine.y + dy;
             if (!inBounds(world, x, y)) continue;
 
-            if (world.player.x === x && world.player.y === y) state = 'dead';
+            // === ПРОВЕРКА ИГРОКА ===
+            if (world.player.x === x && world.player.y === y) {
+                world.player.alive = false;
+            }
 
+            // Враги
             for (const e of world.enemies) {
                 if (e.alive && e.x === x && e.y === y) e.alive = false;
             }
 
+            // Водоросли
             if (tileAt(world, x, y) === '~') world.tiles[y][x] = '.';
 
+            // Медузы
             const key = x + ',' + y;
             if (world.jellyfish.has(key)) {
                 world.jellyfish.delete(key);
                 world.tiles[y][x] = '.';
             }
 
+            // Кнопки
             world.buttons = world.buttons.filter(b => !(b.x === x && b.y === y));
 
+            // Двери
             for (const d of world.doors) {
                 if (d.x === x && d.y === y && !d.broken) {
                     d.broken = true;
@@ -464,6 +482,7 @@ function explode(world, mine, state) {
                 }
             }
 
+            // Цепная реакция мин
             for (const m of world.mines) {
                 if (m === mine) continue;
                 if (m.exploded || m.pendingExplode) continue;
@@ -473,11 +492,13 @@ function explode(world, mine, state) {
                 }
             }
         }
+    }
 
-        updateButtonsAndDoors(world);
-        if ((state === 'playing' || state === 'tutorial') && !canStillReachGoal(world)) state = 'lost_goal';
-        return state;
+    updateButtonsAndDoors(world);
+
+    return state;
 }
+
 function killPlayer(state) { return 'dead'; }
 
 // ============ ОТРИСОВКА ============

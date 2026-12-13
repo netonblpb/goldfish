@@ -946,14 +946,10 @@ function updateLogic(dt) {
   if (world.exit && world.exit.active) {
       const ex = world.exit;
 
-      // Фильтруем массив: удаляем только те камни, которые:
-      // 1. Находятся на координатах выхода
-      // 2. И ЗАВЕРШИЛИ свою анимацию движения (moveT >= 1)
       world.stones = world.stones.filter(s => {
           const isOnExit = (s.x === ex.x && s.y === ex.y);
           const isMoving = (s.moveT < 1);
 
-          // Если камень на выходе И он еще движется -> ОСТАВЛЯЕМ его (пусть доедет)
           if (isOnExit && isMoving) {
               return true;
           }
@@ -1021,9 +1017,31 @@ function updateLogic(dt) {
   // Эффекты и мины
   world.effects.forEach(fx => fx.t += dt / fx.dur);
   world.effects = world.effects.filter(fx => fx.t < 1);
-  world.mines
-    .filter(m => m.pendingExplode && !m.exploded && animTime >= m.explodeAt)
-    .forEach(m => state = explode(world, m, state));
+
+  // Эффекты и мины
+  world.effects.forEach(fx => fx.t += dt / fx.dur);
+  world.effects = world.effects.filter(fx => fx.t < 1);
+
+  // === ОБРАБОТКА ЦЕПНЫХ ВЗРЫВОВ ===
+  const explodingMines = world.mines.filter(m => m.pendingExplode && !m.exploded && animTime >= m.explodeAt);
+
+  if (explodingMines.length > 0) {
+      let playerDiedInChain = false;
+
+      explodingMines.forEach(m => {
+          const wasAliveBefore = world.player.alive;
+
+          explode(world, m, state);
+
+          if (wasAliveBefore && !world.player.alive) {
+              playerDiedInChain = true;
+          }
+      }); // <-- Конец forEach
+
+      if (playerDiedInChain) {
+          state = 'dead';
+      }
+  }
 }
 
 function readHeldDirection() {

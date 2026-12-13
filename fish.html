@@ -88,10 +88,14 @@
     <div id="editor-center">
       <div id="editor-toolbar">
         <button class="big-btn" onclick="sceneManager.exitEditor()">❌ Выход</button>
-        <label style="color:#9cf; font-size:12px;">Размер:</label>
-        <input type="number" id="ed-w" value="15" min="5" max="40">
-        <span style="color:#789;">x</span>
-        <input type="number" id="ed-h" value="10" min="5" max="30">
+
+        <!-- Добавлены четкие метки Ширина и Высота -->
+        <label style="color:#9cf; font-size:12px;">Ширина:</label>
+        <input type="number" id="ed-w" value="15" min="5" max="25" style="width: 50px;">
+
+        <label style="color:#9cf; font-size:12px; margin-left: 10px;">Высота:</label>
+        <input type="number" id="ed-h" value="10" min="5" max="25" style="width: 50px;">
+
         <button class="big-btn" onclick="editor.resizeGrid()">Применить</button>
         <button class="big-btn" onclick="editor.newLevel()">📄 Новый</button>
         <button class="big-btn" onclick="document.getElementById('load-input').click()">📂 Загрузить</button>
@@ -123,10 +127,10 @@ let tutorialIndex = -1;
 let wasInEditor = false;
 
 const TUTORIAL_LEVELS = [
-  { id:'t1', ascii:`##########\n#........#\n#...*....#\n#...@....#\n#.......E#\n##########`, enemies:[], goal:1, hint:"Стрелки/WASD. Собери медузу!" },
-  { id:'t2', ascii:`##########\n#........#\n#..O.....#\n#..@.....#\n#.......E#\n##########`, enemies:[], goal:0, hint:"Толкай камни (O)." },
-  { id:'t3', ascii:`##########\n#........#\n#..>.....#\n#..@...E.#\n#........#\n##########`, enemies:[{x:2,y:2,kind:'patrol',dir:'right'}], goal:0, hint:"Краб-патруль ходит прямо." },
-  { id:'t4', ascii:`##########\n#........#\n#..L.....#\n#..@...E.#\n#........#\n##########`, enemies:[{x:2,y:2,kind:'claw',clawSide:'left',dir:'up'}], goal:0, hint:"Краб с клешнёй поворачивает." }
+  { id:'t1', ascii:"###############\n#E.....#......#\n#..#...#...#..#\n#..#...#...#..#\n#..#...#...#..#\n#.@#...#...#*.#\n#..#...#...#..#\n#..#.......#..#\n#..#.......#..#\n###############", enemies:[], goal:1, hint:"Стрелки/WASD. Собери медузу!" },
+  { id:'t2', ascii:"###############\n#.............#\n#.............#\n#.....#########\n#@...O.......E#\n#.....#########\n#.............#\n#.............#\n#.............#\n###############", enemies:[], goal:0, hint:"Толкай камни (O)." },
+  { id:'t3', ascii:"###############\n#@............#\n#.............#\n#.........#####\n#.........x**E#\n#.........#####\n#.............#\n#.............#\n#.............#\n###############", enemies:[{"x": 1,"y": 4,"kind": "patrol","clawSide": null,"dir": "right"}], goal:2, hint:"Краб-патруль ходит прямо." },
+  { id:'t4', ascii:"###############\n#......#..##..#\n#.####.#.O.#..#\n#.#..#.#...x**#\n#.#..#.#...#..#\n#.#..#.#...#..#\n#.#..#.#...#..#\n#.##@#.##..#..#\n#....#.....#.E#\n###############", enemies:[{"x": 1,"y": 8,"kind": "claw","clawSide": "right","dir": "up"}], goal:2, hint:"Краб с клешнёй поворачивает." }
 ];
 
 let world, state='menu', canvas, ctx, lastTime=0, animTime=0, winTimer=0;
@@ -273,7 +277,8 @@ const editor = {
       {ch:'#',name:'Стена',sprite:'wall'}, {ch:'.',name:'Пол',sprite:null},
       {ch:'*',name:'Медуза',sprite:'jellyfish1'}, {ch:'~',name:'Водоросли',sprite:'weed1'},
       {ch:'O',name:'Камень',sprite:'stone'}, {ch:'x',name:'Мина',sprite:'bomb'},
-      {ch:'X',name:'Большая мина',sprite:'bigBomb1'}, {ch:'@',name:'Игрок',sprite:'player'}
+      {ch:'X',name:'Большая мина',sprite:'bigBomb1'}, {ch:'@',name:'Игрок',sprite:'player'},
+      {ch:'E', name:'Выход', sprite:'exit'}
     ];
 
     tiles.forEach(t => {
@@ -584,7 +589,8 @@ const editor = {
         // Отрисовка спрайтов тайлов
         const sprMap = {
           '#': 'wall', '*': 'jellyfish1', '~': 'weed1',
-          'O': 'stone', 'x': 'bomb', 'X': 'bigBomb1', '@': 'player'
+          'O': 'stone', 'x': 'bomb', 'X': 'bigBomb1', '@': 'player',
+          'E': 'exit' // === ДОБАВЛЕНО: Связь символа E со спрайтом exit ===
         };
         const sn = sprMap[ch];
 
@@ -598,6 +604,16 @@ const editor = {
             img.width * s,
             img.height * s
           );
+        } else if (ch === 'E') {
+          // === НОВОЕ: Заглушка для выхода, если спрайт не найден ===
+          this.ctx.fillStyle = '#c46a2a'; // Коричневый цвет двери
+          this.ctx.fillRect(px + 2, py + 2, this.CELL - 4, this.CELL - 4);
+
+          this.ctx.fillStyle = '#fff';
+          this.ctx.font = 'bold 12px monospace';
+          this.ctx.textAlign = 'center';
+          this.ctx.textBaseline = 'middle';
+          this.ctx.fillText('E', px + this.CELL / 2, py + this.CELL / 2);
         }
 
         // Сетка поверх всего (даже над пустотой)

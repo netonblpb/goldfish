@@ -859,7 +859,6 @@ async function loadEpisodes() {
       }));
       return { id:folder, name:"Эпизод 1: Океан", levels:levels.filter(Boolean), meta };
     }));
-    console.log('Эпизоды:', EPISODES);
   } catch(e) { console.error('Ошибка загрузки:', e); }
 }
 
@@ -940,7 +939,6 @@ function updateLogic(dt) {
       const stoneIdx = world.stones.findIndex(s => s.x === ex.x && s.y === ex.y);
       if (stoneIdx !== -1) {
         world.stones.splice(stoneIdx, 1);
-        console.log("Камень уничтожен выходом (при открытии)!");
       }
     }
   }
@@ -1255,7 +1253,6 @@ function toggleSoundUI() {
 const unlockAudio = () => {
     if (SoundEngine.ctx && SoundEngine.ctx.state === 'suspended') {
         SoundEngine.ctx.resume().then(() => {
-            console.log("Аудио-контекст разблокирован");
         });
     }
 };

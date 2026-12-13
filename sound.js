@@ -11,13 +11,13 @@ const SoundEngine = {
         const AudioContext = window.AudioContext || window.webkitAudioContext;
         this.ctx = new AudioContext();
 
-        console.log("SoundEngine: Инициализация...");
-
+        // Список файлов для предзагрузки
         const files = [
             'sounds/door_open.ogg',
             'sounds/stone_move.ogg',
             'sounds/exit.ogg',
-            'sounds/mine_explode.ogg'
+            'sounds/mine_explode.ogg',
+            'sounds/water_step.ogg'
         ];
 
         files.forEach(url => {
@@ -27,7 +27,6 @@ const SoundEngine = {
                 return res.arrayBuffer();
             })
             .then(data => {
-                // Проверяем, пришли ли данные вообще
                 if (data.byteLength === 0) {
                     throw new Error("Файл пустой!");
                 }
@@ -36,29 +35,21 @@ const SoundEngine = {
             .then(buffer => {
                 const name = url.split('/').pop().replace('.ogg', '');
 
-                // КРИТИЧЕСКАЯ ПРОВЕРКА: buffer должен быть объектом AudioBuffer
                 if (!(buffer instanceof AudioBuffer)) {
-                    console.error(`SoundEngine: Декодирование "${name}" вернуло НЕ AudioBuffer! Тип:`, typeof buffer);
-                    return; // Не сохраняем битый буфер
+                    return;
                 }
 
                 this.buffers[name] = buffer;
-                this.loadedCount++;
-                console.log(`SoundEngine: Загружен "${name}" (${this.loadedCount}/${this.totalFiles})`);
-
-                if (this.loadedCount === this.totalFiles) {
-                    console.log("SoundEngine: Все звуки загружены!");
-                }
+                // Лог загрузки убран
             })
             .catch(err => {
-                console.error(`SoundEngine: Ошибка полной цепочки для ${url}:`, err);
+                console.error(`SoundEngine: Ошибка загрузки ${url}:`, err);
             });
         });
     },
 
     play(name, volume = 1.0) {
         if (!this.enabled) {
-            // console.log(`SoundEngine: Звук выключен, пропуск ${name}`);
             return;
         }
 
@@ -99,7 +90,6 @@ const SoundEngine = {
 
     toggle() {
         this.enabled = !this.enabled;
-        console.log(`SoundEngine: Звук ${this.enabled ? 'ВКЛ' : 'ВЫКЛ'}`);
         return this.enabled;
     }
 };

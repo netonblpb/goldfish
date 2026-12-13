@@ -329,6 +329,7 @@ function tryMovePlayer(world, dx, dy, state) {
         p.moveT = 0; p.moveDur = PLAYER_STEP_DUR;
         p.dir = DIRS.findIndex(d => d.x === dx && d.y === dy);
         setTargetAngle(p, p.dir, FISH_SPRITE_FACING, 0);
+        SoundEngine.play('water_step', 0.3);
 
     } else {
         // Нет камня, обычная проверка проходимости
@@ -339,6 +340,7 @@ function tryMovePlayer(world, dx, dy, state) {
         p.moveT = 0; p.moveDur = PLAYER_STEP_DUR;
         p.dir = DIRS.findIndex(d => d.x === dx && d.y === dy);
         setTargetAngle(p, p.dir, FISH_SPRITE_FACING, 0);
+        SoundEngine.play('water_step', 0.3);
     }
 
     // Проверка мин

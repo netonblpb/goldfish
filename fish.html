@@ -66,6 +66,7 @@
   }
 </style>
 <script src="engine.js"></script>
+<script src="sound.js"></script>
 </head>
 <body>
 
@@ -73,6 +74,7 @@
 <div id="game-container">
   <canvas id="cv"></canvas>
   <div id="hud">
+    <button onclick="toggleSoundUI()" id="btn-sound">🔊 Звук</button>
     <button onclick="sceneManager.prevLevel()" tabindex="-1">◀</button>
     <span id="info"></span>
     <button onclick="sceneManager.nextLevel()" tabindex="-1">▶</button>
@@ -931,6 +933,7 @@ function updateLogic(dt) {
     if (world.goal === 0 || world.collected >= world.goal) {
       world.exit.active = true;
       world.exit.justOpened = true;
+      SoundEngine.play('exit', 0.7);
 
       // Удаляем камень, если он лежал на месте выхода ДО его открытия
       const ex = world.exit;
@@ -1238,6 +1241,28 @@ document.addEventListener('keydown', ev => {
 document.addEventListener('keyup',ev=>{if(keys[ev.key]!==undefined){delete keys[ev.key];if(lastDirKey===ev.key)lastDirKey=null;}});
 
 window.addEventListener('load', sceneManager.init);
+
+function toggleSoundUI() {
+    const isEnabled = SoundEngine.toggle();
+    const btn = document.getElementById('btn-sound');
+    if (btn) {
+        btn.textContent = isEnabled ? '🔊 Звук' : '🔇 Выкл';
+        // Можно менять стиль, чтобы было понятно визуально
+        btn.style.opacity = isEnabled ? '1' : '0.5';
+    }
+}
+
+const unlockAudio = () => {
+    if (SoundEngine.ctx && SoundEngine.ctx.state === 'suspended') {
+        SoundEngine.ctx.resume().then(() => {
+            console.log("Аудио-контекст разблокирован");
+        });
+    }
+};
+
+// Слушаем клики и нажатия клавиш
+document.addEventListener('click', unlockAudio, { once: true });
+document.addEventListener('keydown', unlockAudio, { once: true });
 </script>
 </body>
 </html>

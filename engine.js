@@ -216,6 +216,7 @@ function updateButtonsAndDoors(world) {
             const shouldBeOpen = d.initialState ? !pressed : pressed;
             if (d.open !== shouldBeOpen) {
                 d.open = shouldBeOpen;
+                SoundEngine.play('door_open', 0.6);
                 initVisual(d);
             }
         });
@@ -320,6 +321,7 @@ function tryMovePlayer(world, dx, dy, state) {
         st.moveT = 0; st.moveDur = STONE_ANIM_DUR;
         st.spinStart = 0;
         st.spinTarget = STONE_SPIN_TURNS * Math.PI * 2;
+        SoundEngine.play('stone_move', 0.5);
 
         // Движение игрока
         p.fromX = p.x; p.fromY = p.y;
@@ -444,6 +446,7 @@ function explode(world, mine, state) {
     world.mines = world.mines.filter(m => m !== mine);
 
     world.effects.push({ x: mine.x, y: mine.y, t: 0, dur: EXPLOSION_DUR });
+    SoundEngine.play('mine_explode', 0.8);
     const r = mine.radius;
 
     for (let dy = -r; dy <= r; dy++) {

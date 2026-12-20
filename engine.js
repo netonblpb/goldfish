@@ -41,6 +41,7 @@ const COLOR_DOOR_OP   = '#8b4513';
 const ASSET_DIR = './assets/';
 const SPRITE_PATHS = {
     fishNeutral:   ASSET_DIR + 'fish.png',
+    canvasFish:    ASSET_DIR + 'canvas-fish.png',
     fishLeft:      ASSET_DIR + 'fish-left.png',
     fishRight:     ASSET_DIR + 'fish-right.png',
     crab:          ASSET_DIR + 'crab.png',

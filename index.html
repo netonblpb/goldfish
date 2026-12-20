@@ -14,7 +14,7 @@
 
   /* === ИГРА === */
   #game-container { display:flex; flex-direction:column; align-items:center; width:100%; height:100vh; justify-content:center; }
-  canvas#cv { image-rendering:pixelated; border:2px solid #334; box-shadow:0 0 20px rgba(0,0,0,0.5); }
+  canvas#cv { image-rendering:pixelated;}
   #hud { margin-top:8px; font-size:14px; display:flex; gap:8px; align-items:center; position:absolute; bottom:20px; z-index:5; }
   #hud button { font-family:monospace; padding:4px 8px; background:#2c4055; color:#dde; border:1px solid #4fd1ff; cursor:pointer; }
   #hud button:hover { background:#3a5068; }
@@ -252,24 +252,25 @@ function handleMenuClick(e) {
     if (state !== 'menu') return;
 
     const rect = canvas.getBoundingClientRect();
+
+    // Расчет масштаба (важно, если CSS растягивает канвас)
     const scaleX = canvas.width / rect.width;
     const scaleY = canvas.height / rect.height;
 
+    // Переводим координаты курсора из экранных в внутренние координаты канваса
     const mouseX = (e.clientX - rect.left) * scaleX;
     const mouseY = (e.clientY - rect.top) * scaleY;
 
-    // Используем глобальный массив MENU_BUTTONS, который заполняется в drawMenuUI
-    if (!MENU_BUTTONS) return;
-
+    // Ищем кнопку, в которую попали
     for (const btn of MENU_BUTTONS) {
         if (mouseX >= btn.x && mouseX <= btn.x + btn.w &&
             mouseY >= btn.y && mouseY <= btn.y + btn.h) {
 
-            if (btn.action === 'start') sceneManager.startGame();
-            else if (btn.action === 'tutorial') sceneManager.startTutorial();
+            if (btn.action === 'play') sceneManager.startGame();
+            else if (btn.action === 'help') sceneManager.startTutorial();
             else if (btn.action === 'editor') sceneManager.openEditor();
 
-            break;
+            break; // Нашли одну, выходим
         }
     }
 }
@@ -1120,80 +1121,109 @@ function renderScene() {
 let MENU_BUTTONS = []; // Глобальный массив для хранения зон кнопок
 
 function drawMenuUI() {
-  MENU_BUTTONS = [];
-  const mw = 500, mh = 380;
-  const mx = (canvas.width - mw) / 2;
-  const my = (canvas.height - mh) / 2;
+    const size = 480;
+    const mx = (canvas.width - size) / 2;
+    const my = (canvas.height - size) / 2;
 
-  ctx.fillStyle = 'rgba(10,15,20,0.92)';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  ctx.strokeStyle = '#4fd1ff';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(mx, my, mw, mh);
+    // 1. Фон
+    const bgImg = SPRITES['canvasFish'];
+    if (bgImg && bgImg.complete) {
+        ctx.drawImage(bgImg, mx, my, size, size);
+    } else {
+        ctx.fillStyle = '#1b2430';
+        ctx.fillRect(mx, my, size, size);
+    }
 
-  ctx.fillStyle = '#1b2430';
-  ctx.fillRect(mx + 2, my + 2, mw - 4, mh - 4);
+    // 2. Затемнение
+    ctx.fillStyle = 'rgba(10, 15, 20, 0.65)';
+    ctx.fillRect(mx, my, size, size);
 
-  // Заголовок
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#4fd1ff';
-  ctx.font = 'bold 36px monospace';
-  ctx.fillText('РЫБКА И КРАБ', canvas.width / 2, my + 70);
+    // 3. Логотип GOLDFISH
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
 
-  ctx.fillStyle = '#dde';
-  ctx.font = '18px monospace';
-  ctx.fillText('Головоломка в стиле Boulder Dash', canvas.width / 2, my + 105);
+    // Тень для золота
+    ctx.shadowColor = 'rgba(0,0,0,0.5)';
+    ctx.shadowBlur = 4;
+    ctx.shadowOffsetX = 2;
+    ctx.shadowOffsetY = 2;
 
+    ctx.fillStyle = '#ffd700';
+    ctx.font = 'bold 42px monospace';
+    ctx.fillText('GOLDFISH', canvas.width / 2, my + 60);
 
+    // Сброс теней ОБЯЗАТЕЛЬНО перед кнопками
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 0;
 
-  const bw = 260, bh = 50;
-  const sx = (canvas.width - bw) / 2;
+    // 4. Кнопки (Простое расположение снизу вверх от центра)
+    MENU_BUTTONS = []; // Очистка
 
-  const drawBtn = (txt, y, col, actionName) => {
-    ctx.fillStyle = '#2c4055';
-    ctx.fillRect(sx, y, bw, bh);
-    ctx.strokeStyle = col;
-    ctx.lineWidth = 2;
-    ctx.strokeRect(sx, y, bw, bh);
-    ctx.fillStyle = '#fff';
-    ctx.font = 'bold 20px monospace';
-    ctx.fillText(txt, canvas.width / 2, y + 32);
+    const btnW = 200;
+    const btnH = 50;
+    const gap = 15;
+    const centerX = canvas.width / 2;
 
-    // Сохраняем зону клика
-    MENU_BUTTONS.push({ x: sx, y: y, w: bw, h: bh, action: actionName });
-  };
+    const buttonsData = [
+        { label: 'ИГРАТЬ', action: 'play' },
+        { label: 'ЛЕГЕНДА', action: 'help' },
+        { label: 'РЕДАКТОР', action: 'editor' }
+    ];
 
-  drawBtn('[ENTER] Играть', my + 160, '#4fd1ff', 'start');
-  drawBtn('[T] Обучение', my + 230, '#ffd24a', 'tutorial');
-  drawBtn('[E] Редактор', my + 300, '#3fbf5f', 'editor');
+    // Стартовая позиция первой кнопки (чуть ниже середины квадрата)
+    let currentY = my + size / 2 - 20;
 
-  ctx.font = '12px monospace';
-  ctx.fillStyle = '#789';
-  ctx.fillText('Стрелки/WASD | R — рестарт | M — меню', canvas.width / 2, canvas.height - 20);
+    buttonsData.forEach((btn, i) => {
+        const bx = centerX - btnW / 2;
+        const by = currentY + i * (btnH + gap);
+
+        // Сохраняем точные координаты
+        MENU_BUTTONS.push({ x: bx, y: by, w: btnW, h: btnH, action: btn.action });
+
+        // Рисуем кнопку
+        ctx.fillStyle = 'rgba(42, 74, 85, 0.9)'; // Более плотный фон для читаемости
+        ctx.fillRect(bx, by, btnW, btnH);
+
+        ctx.strokeStyle = '#4fd1ff';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(bx, by, btnW, btnH);
+
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 18px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(btn.label, centerX, by + btnH / 2);
+    });
 }
 
 function drawHelpScreen() {
-    const mw = 600, mh = 520;
-    const mx = (canvas.width - mw) / 2;
-    const my = (canvas.height - mh) / 2;
+    const LEGEND_WIDTH = 600;
+    const LEGEND_HEIGHT = 520;
 
-    ctx.fillStyle = 'rgba(10,15,20,0.95)';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const cw = canvas.width;
+    const ch = canvas.height;
 
-    ctx.strokeStyle = '#4fd1ff';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(mx, my, mw, mh);
-    ctx.fillStyle = '#1b2430';
-    ctx.fillRect(mx + 2, my + 2, mw - 4, mh - 4);
+    const mx = Math.floor((cw - LEGEND_WIDTH) / 2);
+    const my = Math.floor((ch - LEGEND_HEIGHT) / 2);
 
-    // Заголовок ЛЕГЕНДА (вернули нормальный отступ сверху)
+    // 1. ЕДИНСТВЕННЫЙ СЛОЙ ФОНА: Общее затемнение всего канваса
+    // Никаких отдельных fillRect для окна легенды!
+    ctx.fillStyle = 'rgba(10, 15, 20, 0.98)'; // Почти непрозрачный черный
+    ctx.fillRect(0, 0, cw, ch);
+
+    // === ЗАГОЛОВОК ===
     ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+
     ctx.fillStyle = '#4fd1ff';
     ctx.font = 'bold 28px monospace';
-    ctx.fillText('ЛЕГЕНДА', canvas.width / 2, my + 50); // Отступ 50 вместо 40
+    ctx.fillText('ЛЕГЕНДА', cw / 2, my + 50);
 
-    // Список элементов
+    // === СПИСОК ЭЛЕМЕНТОВ ===
     const items = [
         { spr: 'fishNeutral', name: 'Рыбка', desc: 'Игрок. Собирает медузы.' },
         { spr: 'jellyfish1',  name: 'Медуза', desc: 'Цель уровня. Собери все!' },
@@ -1206,45 +1236,52 @@ function drawHelpScreen() {
         { spr: 'crab',        name: 'Краб', desc: 'Враг. Патрулирует или ходит по клешне.' }
     ];
 
-    let yStart = my + 90; // Начальная позиция списка (чуть ниже заголовка)
+    let yStart = my + 100;
     const lineHeight = 40;
+    const leftPadding = mx + 20;
 
-    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
 
     items.forEach((item, i) => {
         const y = yStart + i * lineHeight;
 
-        // Отрисовка спрайта БЕЗ рамки
+        // 1. Спрайт
         const img = SPRITES[item.spr];
         if (img && img.complete && img.naturalWidth > 0) {
             const size = 32;
-            const sx = mx + 20;
-            const sy = y - 16;
+            const sx = leftPadding;
+            const sy = y - size / 2;
 
             ctx.drawImage(img, sx, sy, size, size);
         } else {
             ctx.fillStyle = '#445';
-            ctx.fillRect(mx + 20, y - 16, 32, 32);
-            ctx.fillStyle = '#fff';
-            ctx.font = '10px monospace';
-            ctx.fillText(item.spr.substring(0,4), mx + 25, y + 4);
+            ctx.fillRect(leftPadding, y - 16, 32, 32);
         }
 
+        // 2. Название
+        const nameX = leftPadding + 45;
+
+        ctx.textAlign = 'left';
         ctx.fillStyle = '#fff';
         ctx.font = 'bold 16px monospace';
-        ctx.fillText(item.name, mx + 65, y + 5);
+        ctx.fillText(item.name, nameX, y);
+
+        // 3. Описание
+        const descRightEdge = mx + LEGEND_WIDTH - 20;
 
         ctx.fillStyle = '#aaa';
         ctx.font = '14px monospace';
-        ctx.fillText(item.desc, mx + 200, y + 5);
+        ctx.textAlign = 'right';
+        ctx.fillText(item.desc, descRightEdge, y);
     });
 
-    // Надпись внизу списка
+    // === ФУТЕР ===
     ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
     ctx.fillStyle = '#789';
     ctx.font = '14px monospace';
-    const lastItemY = yStart + items.length * lineHeight;
-    ctx.fillText('[M] — назад в меню', canvas.width / 2, lastItemY + 20);
+
+    ctx.fillText('[M] — назад в меню', cw / 2, my + LEGEND_HEIGHT - 40);
 }
 
 function drawGameOverlay() {

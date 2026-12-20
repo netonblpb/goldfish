@@ -19,6 +19,11 @@ const JELLY_FRAME_DUR = 0.4;
 const WEED_FRAME_DUR  = 0.5;
 const WEED_PHASE_STEP = 0.15;
 const CHAIN_DELAY = 0.12;
+const JELLY_PULSE_SPEED = 3.0;
+const JELLY_SCALE_MIN = 0.9;
+const JELLY_SCALE_MAX = 1.1;
+const MINE_TILT_MAX = 0.1;
+const MINE_WOBBLE_SPEED = 4.0;
 
 // ============ ЦВЕТА ============
 const COLOR_FLOOR     = '#1a7a8a';
@@ -546,9 +551,21 @@ function pickJellySprite(animTime) {
     if (SPRITES[frame === 0 ? 'jellyfish2' : 'jellyfish1']) return frame === 0 ? 'jellyfish2' : 'jellyfish1';
     return name;
 }
+function getJellyScale(animTime, x, y) {
+    // Смещение фазы по координатам, чтобы медузы на поле не пульсировали синхронно как солдаты
+    const offset = (x + y) * 0.5;
+    const wave = Math.sin((animTime + offset) * JELLY_PULSE_SPEED);
+
+    // Преобразуем волну [-1..1] в масштаб [MIN..MAX]
+    return JELLY_SCALE_MIN + (wave + 1) / 2 * (JELLY_SCALE_MAX - JELLY_SCALE_MIN);
+}
 function pickBigBombSprite() {
     // Всегда возвращаем первый кадр. Анимация убрана.
     return 'bigBomb1';
+}
+function getMineTiltAngle(animTime, x, y) {
+    const offset = (x + y) * 0.7; // Смещение фазы для разных мин
+    return Math.sin((animTime + offset) * MINE_WOBBLE_SPEED) * MINE_TILT_MAX;
 }
 
 function pickFishFrame(obj, animTime) {
@@ -641,7 +658,25 @@ function renderWorld(ctx, world, animTime, state) {
             const t = tileAt(world, x, y);
             if (t === '#')      drawSprite(ctx, 'wall', x, y, 0, COLOR_WALL, TILE*0.5);
             else if (t === '~') drawSprite(ctx, pickWeedSprite(x, y, animTime), x, y, 0, COLOR_WEED, TILE*0.4);
-            else if (t === '*') drawSprite(ctx, pickJellySprite(animTime), x, y, 0, COLOR_JELLY_FB, TILE*0.26);
+            else if (t === '*') {
+                const scale = getJellyScale(animTime, x, y);
+                const sprName = pickJellySprite(animTime);
+                const img = SPRITES[sprName];
+
+                if (img) {
+                    const cx = x * TILE + TILE / 2;
+                    const cy = y * TILE + TILE / 2;
+
+                    ctx.save();
+                    ctx.translate(cx, cy);
+                    ctx.scale(scale, scale);
+                    ctx.drawImage(img, -TILE/2, -TILE/2, TILE, TILE);
+                    ctx.restore();
+                } else {
+                    // Заглушка, если спрайт не загрузился
+                    drawAgent(ctx, cx, cy, TILE*0.26 * scale, COLOR_JELLY_FB);
+                }
+            }
         }
     }
 
@@ -670,8 +705,15 @@ function renderWorld(ctx, world, animTime, state) {
     }
 
     for (const m of world.mines) {
-        if (m.radius === 1) drawSprite(ctx, pickBigBombSprite(), m.x, m.y, 0, COLOR_MINE, TILE*0.4);
-        else drawSprite(ctx, 'bomb', m.x, m.y, 0, COLOR_MINE, TILE*0.3);
+        const tilt = getMineTiltAngle(animTime, m.x, m.y);
+
+        if (m.radius === 1) {
+            // Большая мина
+            drawSprite(ctx, pickBigBombSprite(), m.x, m.y, tilt, COLOR_MINE, TILE*0.4);
+        } else {
+            // Малая мина
+            drawSprite(ctx, 'bomb', m.x, m.y, tilt, COLOR_MINE, TILE*0.3);
+        }
     }
 
     for (const s of world.stones) {

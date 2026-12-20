@@ -160,9 +160,10 @@ const sceneManager = {
     await loadEpisodes();
     state = 'menu';
 
-    // ✅ ДОБАВЬ ОБРАБОТЧИК КЛИКА ЗДЕСЬ, ПОСЛЕ ТОГО КАК CANVAS ОПРЕДЕЛЕН
+    if (!canvas._menuClickListenerAdded) {
     canvas.addEventListener('click', handleMenuClick);
-
+    canvas._menuClickListenerAdded = true;
+  }
     requestAnimationFrame(gameLoop);
   },
 
@@ -171,7 +172,9 @@ const sceneManager = {
     if (EPISODES[0]?.levels?.length) sceneManager.loadMainLevel(0);
   },
 
-  startTutorial: () => { tutorialIndex = 0; sceneManager.loadTutorialStep(0); },
+  startTutorial: () => {
+      state = 'help';
+  },
 
   loadMainLevel: (i) => {
     const ep = EPISODES[currentEpisodeIndex];
@@ -912,7 +915,7 @@ function gameLoop(t) {
 }
 
 function updateLogic(dt) {
-  if (state === 'menu' || state === 'finished' || state === 'editor') return;
+  if (state === 'menu' || state === 'finished' || state === 'editor' || state === 'help') return;
 
   window.animTime = animTime;
   animTime += dt;
@@ -1096,19 +1099,28 @@ function lerp(a,b,t){return a+(b-a)*t;}
 // ============ ОТРИСОВКА ============
 function renderScene() {
   ctx.fillStyle='#1b2430'; ctx.fillRect(0,0,canvas.width,canvas.height);
-  if(world) renderWorld(ctx,world,animTime,state);
-  if(state==='menu') drawMenuUI();
-  else if(state!=='playing'&&state!=='tutorial') {
-    // Ждём, пока рыбка доплывёт до клетки, прежде чем показать оверлей
+
+  // Рисуем мир только если он существует и мы не в меню/help/editor
+  if(world && state !== 'menu' && state !== 'help' && state !== 'editor') {
+      renderWorld(ctx, world, animTime, state);
+  }
+
+  if(state === 'menu') {
+      drawMenuUI();
+  } else if (state === 'help') {
+      drawHelpScreen(); // Новая функция
+  } else if (state !== 'playing' && state !== 'tutorial') {
     const stepDone = !world || !world.player || world.player.moveT >= 1;
     if (stepDone) drawGameOverlay();
   }
+
   updateHUD();
 }
 
 let MENU_BUTTONS = []; // Глобальный массив для хранения зон кнопок
 
 function drawMenuUI() {
+  MENU_BUTTONS = [];
   const mw = 500, mh = 380;
   const mx = (canvas.width - mw) / 2;
   const my = (canvas.height - mh) / 2;
@@ -1133,8 +1145,7 @@ function drawMenuUI() {
   ctx.font = '18px monospace';
   ctx.fillText('Головоломка в стиле Boulder Dash', canvas.width / 2, my + 105);
 
-  // Подготовка массива кнопок для кликов
-  MENU_BUTTONS = [];
+
 
   const bw = 260, bh = 50;
   const sx = (canvas.width - bw) / 2;
@@ -1162,6 +1173,79 @@ function drawMenuUI() {
   ctx.fillText('Стрелки/WASD | R — рестарт | M — меню', canvas.width / 2, canvas.height - 20);
 }
 
+function drawHelpScreen() {
+    const mw = 600, mh = 520;
+    const mx = (canvas.width - mw) / 2;
+    const my = (canvas.height - mh) / 2;
+
+    ctx.fillStyle = 'rgba(10,15,20,0.95)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.strokeStyle = '#4fd1ff';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(mx, my, mw, mh);
+    ctx.fillStyle = '#1b2430';
+    ctx.fillRect(mx + 2, my + 2, mw - 4, mh - 4);
+
+    // Заголовок ЛЕГЕНДА (вернули нормальный отступ сверху)
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#4fd1ff';
+    ctx.font = 'bold 28px monospace';
+    ctx.fillText('ЛЕГЕНДА', canvas.width / 2, my + 50); // Отступ 50 вместо 40
+
+    // Список элементов
+    const items = [
+        { spr: 'fishNeutral', name: 'Рыбка', desc: 'Игрок. Собирает медузы.' },
+        { spr: 'jellyfish1',  name: 'Медуза', desc: 'Цель уровня. Собери все!' },
+        { spr: 'wall',        name: 'Стена', desc: 'Непроходимый барьер.' },
+        { spr: 'weed1',       name: 'Водоросли', desc: 'Разрушаются крабами.' },
+        { spr: 'stone',       name: 'Камень', desc: 'Толкается игроком.' },
+        { spr: 'bomb',        name: 'Мина', desc: 'Взрывается при контакте.' },
+        { spr: 'bigBomb1',    name: 'Большая мина', desc: 'Взрыв радиуса 2 клетки.' },
+        { spr: 'exit',        name: 'Выход', desc: 'Открывается после сбора целей.' },
+        { spr: 'crab',        name: 'Краб', desc: 'Враг. Патрулирует или ходит по клешне.' }
+    ];
+
+    let yStart = my + 90; // Начальная позиция списка (чуть ниже заголовка)
+    const lineHeight = 40;
+
+    ctx.textAlign = 'left';
+
+    items.forEach((item, i) => {
+        const y = yStart + i * lineHeight;
+
+        // Отрисовка спрайта БЕЗ рамки
+        const img = SPRITES[item.spr];
+        if (img && img.complete && img.naturalWidth > 0) {
+            const size = 32;
+            const sx = mx + 20;
+            const sy = y - 16;
+
+            ctx.drawImage(img, sx, sy, size, size);
+        } else {
+            ctx.fillStyle = '#445';
+            ctx.fillRect(mx + 20, y - 16, 32, 32);
+            ctx.fillStyle = '#fff';
+            ctx.font = '10px monospace';
+            ctx.fillText(item.spr.substring(0,4), mx + 25, y + 4);
+        }
+
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 16px monospace';
+        ctx.fillText(item.name, mx + 65, y + 5);
+
+        ctx.fillStyle = '#aaa';
+        ctx.font = '14px monospace';
+        ctx.fillText(item.desc, mx + 200, y + 5);
+    });
+
+    // Надпись внизу списка
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#789';
+    ctx.font = '14px monospace';
+    const lastItemY = yStart + items.length * lineHeight;
+    ctx.fillText('[M] — назад в меню', canvas.width / 2, lastItemY + 20);
+}
 
 function drawGameOverlay() {
   ctx.fillStyle = 'rgba(0,0,0,0.65)';
@@ -1202,13 +1286,12 @@ function drawGameOverlay() {
 
 function updateHUD() {
   const el = document.getElementById('info');
-
-  // Получаем ссылки на элементы, которые нужно скрывать
   const btnPrev = document.getElementById('btn-prev');
   const btnNext = document.getElementById('btn-next');
   const btnRestart = document.getElementById('btn-restart');
+  const hudContainer = document.getElementById('hud');
 
-  // 1. Сначала определяем текст для info (как было раньше)
+  // Логика текста info
   if (state === 'menu') {
     el.textContent = '';
   } else if (state === 'tutorial') {
@@ -1217,6 +1300,8 @@ function updateHUD() {
     el.textContent = 'Игра пройдена!';
   } else if (state === 'editor') {
     el.textContent = 'Редактор (ЛКМ — ставить, ПКМ — стирать)';
+  } else if (state === 'help') {
+    el.textContent = ''; // Пусто в справке
   } else {
     const isTestMode = wasInEditor || document.getElementById('editor-ui').style.display === 'block';
     if (isTestMode && (state === 'playing' || state === 'tutorial')) {
@@ -1229,22 +1314,24 @@ function updateHUD() {
     }
   }
 
-  // 2. Теперь управляем видимостью кнопок навигации
-
-  // Если мы в МЕНЮ или РЕДАКТОРЕ -> Прячем стрелки и рестарт
-  if (state === 'menu' || state === 'editor') {
+  // Управление видимостью элементов
+  // Скрываем навигацию и инфо в Меню, Редакторе и Help
+  if (state === 'menu' || state === 'editor' || state === 'help') {
     if(btnPrev) btnPrev.style.display = 'none';
     if(btnNext) btnNext.style.display = 'none';
     if(btnRestart) btnRestart.style.display = 'none';
-    // Info тоже можно спрятать, чтобы не мешало
-    if(el) el.style.visibility = 'hidden';
+    if(el) el.style.display = 'none'; // Полностью убираем span из потока
+
+    // Гарантируем, что контейнер HUD виден (для кнопки звука), но внутри пусто кроме звука
+    if(hudContainer) hudContainer.style.display = 'flex';
   }
-  // Если мы ИГРАЕМ / ТУТОРИАЛ / ПОБЕДА / СМЕРТЬ -> Показываем всё
+  // Показываем всё остальное время
   else {
     if(btnPrev) btnPrev.style.display = 'inline-block';
     if(btnNext) btnNext.style.display = 'inline-block';
     if(btnRestart) btnRestart.style.display = 'inline-block';
-    if(el) el.style.visibility = 'visible';
+    if(el) el.style.display = 'inline-block'; // Возвращаем span
+    if(hudContainer) hudContainer.style.display = 'flex';
   }
 }
 
@@ -1269,6 +1356,14 @@ document.addEventListener('keydown', ev => {
       editor.draw();
       wasInEditor = false;
       return; // Немедленный выход
+    }
+
+    if (state === 'help') {
+    if (ev.key === 'Escape' || ['m','M','ь','Ь'].includes(ev.key)) {
+        state = 'menu';
+        return;
+    }
+    return; // Блокируем остальные действия в help
     }
 
     // R — рестарт теста

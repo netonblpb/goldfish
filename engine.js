@@ -722,7 +722,15 @@ function renderWorld(ctx, world, animTime, state) {
         const onButton = world.buttons.some(b => b.x === vx && b.y === vy);
         let spr = onButton ? 'stoneOnButton' : 'stone';
         if (!SPRITES[spr]) spr = 'stone';
-        drawSprite(ctx, spr, s.vx, s.vy, 0, COLOR_STONE_FB, TILE*0.4, s.spinAngle);
+
+        // 1. Вычисляем базовый псевдослучайный угол из координат клетки (0, 90, 180, 270)
+        const baseAngleDeg = ((s.x * 7 + s.y * 13) % 4) * 90;
+        const baseAngleRad = baseAngleDeg * Math.PI / 180;
+
+        // 2. Суммируем базовый угол и текущий угол вращения (спин)
+        const finalAngle = baseAngleRad + (s.spinAngle || 0);
+
+        drawSprite(ctx, spr, s.vx, s.vy, finalAngle, COLOR_STONE_FB, TILE*0.4);
     }
 
     if (state !== 'dead') {

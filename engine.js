@@ -5,7 +5,7 @@ const DIR_NAMES = { up: 0, right: 1, down: 2, left: 3 };
 const turnCW  = d => (d + 1) % 4;
 const turnCCW = d => (d + 3) % 4;
 const turn180 = d => (d + 2) % 4;
-
+const FISH_ANIM_SPEED = 0.15;
 const ENEMY_STEP_DUR  = 0.1;
 const PLAYER_STEP_DUR = 0.1;
 const STONE_ANIM_DUR  = 0.15;
@@ -13,11 +13,11 @@ const STONE_SPIN_TURNS = 1;
 const TURN_ANIM_DUR   = 0.1;
 const EXPLOSION_DUR   = 0.35;
 const AUTO_NEXT_DELAY = 1.5;
-
+const CRAB_TILT_MAX = 0.15;
+const CRAB_IDLE_BOB_SPEED = 2.0;
 const JELLY_FRAME_DUR = 0.4;
 const WEED_FRAME_DUR  = 0.5;
 const WEED_PHASE_STEP = 0.15;
-const BIG_BOMB_FRAME_DUR = 0.3;
 const CHAIN_DELAY = 0.12;
 
 // ============ ЦВЕТА ============
@@ -35,7 +35,9 @@ const COLOR_DOOR_OP   = '#8b4513';
 // ============ СПРАЙТЫ ============
 const ASSET_DIR = './assets/';
 const SPRITE_PATHS = {
-    player:        ASSET_DIR + 'fish.png',
+    fishNeutral:   ASSET_DIR + 'fish.png',
+    fishLeft:      ASSET_DIR + 'fish-left.png',
+    fishRight:     ASSET_DIR + 'fish-right.png',
     crab:          ASSET_DIR + 'crab.png',
     crabLeft:      ASSET_DIR + 'crab-left.png',
     crabRight:     ASSET_DIR + 'crab-right.png',
@@ -544,12 +546,35 @@ function pickJellySprite(animTime) {
     if (SPRITES[frame === 0 ? 'jellyfish2' : 'jellyfish1']) return frame === 0 ? 'jellyfish2' : 'jellyfish1';
     return name;
 }
-function pickBigBombSprite(animTime) {
-    const frame = Math.floor(animTime / BIG_BOMB_FRAME_DUR) % 2;
-    const name = frame === 0 ? 'bigBomb1' : 'bigBomb2';
-    if (SPRITES[name]) return name;
-    if (SPRITES[frame === 0 ? 'bigBomb2' : 'bigBomb1']) return frame === 0 ? 'bigBomb2' : 'bigBomb1';
-    return name;
+function pickBigBombSprite() {
+    // Всегда возвращаем первый кадр. Анимация убрана.
+    return 'bigBomb1';
+}
+
+function pickFishFrame(obj, animTime) {
+    // покой рыбки
+    if (obj.moveT >= 1) {
+        const idlePhase = Math.floor(animTime / 0.6) % 2;
+        return idlePhase === 0 ? 'fishLeft' : 'fishRight';
+    }
+
+    // движение рыбки
+    const swimPhase = Math.floor(animTime / 0.15) % 2;
+    return swimPhase === 0 ? 'fishLeft' : 'fishRight';
+}
+
+function getCrabTiltAngle(enemy, animTime) {
+    if (enemy.moveT >= 1) return 0;
+
+    const intensity = Math.sin(enemy.moveT * Math.PI);
+    let direction = 0;
+
+    if (enemy.dir === 1) direction = 1;   // право
+    else if (enemy.dir === 3) direction = -1; // лево
+    else if (enemy.dir === 2) direction = 1;  // вниз
+    else if (enemy.dir === 0) direction = -1; // вверх
+
+    return intensity * CRAB_TILT_MAX * direction;
 }
 
 function drawExplosion(ctx, fx) {
@@ -645,7 +670,7 @@ function renderWorld(ctx, world, animTime, state) {
     }
 
     for (const m of world.mines) {
-        if (m.radius === 1) drawSprite(ctx, pickBigBombSprite(animTime), m.x, m.y, 0, COLOR_MINE, TILE*0.4);
+        if (m.radius === 1) drawSprite(ctx, pickBigBombSprite(), m.x, m.y, 0, COLOR_MINE, TILE*0.4);
         else drawSprite(ctx, 'bomb', m.x, m.y, 0, COLOR_MINE, TILE*0.3);
     }
 
@@ -659,13 +684,23 @@ function renderWorld(ctx, world, animTime, state) {
     }
 
     if (state !== 'dead') {
-        drawSprite(ctx, 'player', world.player.vx, world.player.vy, world.player.angle || 0, '#ffd24a', TILE*0.32);
+        // Получаем имя нужного спрайта через нашу новую функцию
+        const fishSprName = pickFishFrame(world.player, animTime);
+
+        // Рисуем его вместо старого 'player'
+        drawSprite(ctx, fishSprName, world.player.vx, world.player.vy, world.player.angle || 0, '#ffd24a', TILE*0.32);
     }
 
     for (const e of world.enemies) {
         if (!e.alive) continue;
         const spr = pickCrabSprite(e);
-        drawSprite(ctx, spr, e.vx, e.vy, e.angle || 0, COLOR_CRAB_FB, TILE*0.32);
+
+        // Базовый угол поворота (куда смотрит краб) + угол наклона корпуса
+        const baseAngle = e.angle || 0;
+        const tiltAngle = getCrabTiltAngle(e, animTime);
+        const finalAngle = baseAngle + tiltAngle;
+
+        drawSprite(ctx, spr, e.vx, e.vy, finalAngle, COLOR_CRAB_FB, TILE*0.32);
     }
 
     for (const fx of world.effects) drawExplosion(ctx, fx);

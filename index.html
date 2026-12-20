@@ -320,7 +320,7 @@ const editor = {
       {ch:'#',name:'Стена',sprite:'wall'}, {ch:'.',name:'Пол',sprite:null},
       {ch:'*',name:'Медуза',sprite:'jellyfish1'}, {ch:'~',name:'Водоросли',sprite:'weed1'},
       {ch:'O',name:'Камень',sprite:'stone'}, {ch:'x',name:'Мина',sprite:'bomb'},
-      {ch:'X',name:'Большая мина',sprite:'bigBomb1'}, {ch:'@',name:'Игрок',sprite:'player'},
+      {ch:'X',name:'Большая мина',sprite:'bigBomb1'}, {ch:'@',name:'Игрок',sprite:'fishNeutral'},
       {ch:'E', name:'Выход', sprite:'exit'}
     ];
 
@@ -632,7 +632,7 @@ const editor = {
         // Отрисовка спрайтов тайлов
         const sprMap = {
           '#': 'wall', '*': 'jellyfish1', '~': 'weed1',
-          'O': 'stone', 'x': 'bomb', 'X': 'bigBomb1', '@': 'player',
+          'O': 'stone', 'x': 'bomb', 'X': 'bigBomb1', '@': 'fishNeutral',
           'E': 'exit' // === ДОБАВЛЕНО: Связь символа E со спрайтом exit ===
         };
         const sn = sprMap[ch];

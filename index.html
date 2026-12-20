@@ -6,6 +6,12 @@
 <style>
   body { margin:0; background:#1b2430; color:#dde; font-family:monospace; overflow:hidden; }
 
+  /* Скрываем HUD полностью, если у родителя есть класс hide-hud */
+  body.hide-hud #hud { display: none !important; }
+
+  /* Показываем HUD только когда нужно (по умолчанию он flex) */
+  #hud { display: flex; /* ... остальные твои стили ... */ }
+
   /* === ИГРА === */
   #game-container { display:flex; flex-direction:column; align-items:center; width:100%; height:100vh; justify-content:center; }
   canvas#cv { image-rendering:pixelated; border:2px solid #334; box-shadow:0 0 20px rgba(0,0,0,0.5); }
@@ -74,11 +80,14 @@
 <div id="game-container">
   <canvas id="cv"></canvas>
   <div id="hud">
+    <!-- Кнопка звука видна ВСЕГДА -->
     <button onclick="toggleSoundUI()" id="btn-sound">🔊 Звук</button>
-    <button onclick="sceneManager.prevLevel()" tabindex="-1">◀</button>
+
+    <!-- Эти кнопки будем скрывать/показывать динамически -->
+    <button id="btn-prev" onclick="sceneManager.prevLevel()" tabindex="-1">◀ Пред.</button>
     <span id="info"></span>
-    <button onclick="sceneManager.nextLevel()" tabindex="-1">▶</button>
-    <button onclick="sceneManager.restartLevel()" tabindex="-1">R</button>
+    <button id="btn-next" onclick="sceneManager.nextLevel()" tabindex="-1">След. ▶</button>
+    <button id="btn-restart" onclick="sceneManager.restartLevel()" tabindex="-1">R Рестарт</button>
   </div>
 </div>
 
@@ -139,6 +148,7 @@ let world, state='menu', canvas, ctx, lastTime=0, animTime=0, winTimer=0;
 const keys = {}; let lastDirKey = null;
 
 // ============ МЕНЕДЖЕР СЦЕН ============
+// ============ МЕНЕДЖЕР СЦЕН ============
 const sceneManager = {
   init: async () => {
     canvas = document.getElementById('cv');
@@ -149,6 +159,10 @@ const sceneManager = {
     loadSprites();
     await loadEpisodes();
     state = 'menu';
+
+    // ✅ ДОБАВЬ ОБРАБОТЧИК КЛИКА ЗДЕСЬ, ПОСЛЕ ТОГО КАК CANVAS ОПРЕДЕЛЕН
+    canvas.addEventListener('click', handleMenuClick);
+
     requestAnimationFrame(gameLoop);
   },
 
@@ -229,6 +243,33 @@ const sceneManager = {
     wasInEditor = false;
   }
 };
+
+// ✅ СОЗДАЙ ОТДЕЛЬНУЮ ФУНКЦИЮ ДЛЯ ЛОГИКИ КЛИКА (чтобы не засорять init)
+function handleMenuClick(e) {
+    if (state !== 'menu') return;
+
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+
+    const mouseX = (e.clientX - rect.left) * scaleX;
+    const mouseY = (e.clientY - rect.top) * scaleY;
+
+    // Используем глобальный массив MENU_BUTTONS, который заполняется в drawMenuUI
+    if (!MENU_BUTTONS) return;
+
+    for (const btn of MENU_BUTTONS) {
+        if (mouseX >= btn.x && mouseX <= btn.x + btn.w &&
+            mouseY >= btn.y && mouseY <= btn.y + btn.h) {
+
+            if (btn.action === 'start') sceneManager.startGame();
+            else if (btn.action === 'tutorial') sceneManager.startTutorial();
+            else if (btn.action === 'editor') sceneManager.openEditor();
+
+            break;
+        }
+    }
+}
 
 // ============ РЕДАКТОР ============
 const editor = {
@@ -1065,56 +1106,62 @@ function renderScene() {
   updateHUD();
 }
 
+let MENU_BUTTONS = []; // Глобальный массив для хранения зон кнопок
+
 function drawMenuUI() {
-  // Увеличили рамку меню для лучшего вида
   const mw = 500, mh = 380;
   const mx = (canvas.width - mw) / 2;
   const my = (canvas.height - mh) / 2;
 
   ctx.fillStyle = 'rgba(10,15,20,0.92)';
-  ctx.fillRect(0, 0, canvas.width, canvas.height); // Фон затемнения
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   ctx.strokeStyle = '#4fd1ff';
   ctx.lineWidth = 4;
-  ctx.strokeRect(mx, my, mw, mh); // Рамка
+  ctx.strokeRect(mx, my, mw, mh);
 
   ctx.fillStyle = '#1b2430';
-  ctx.fillRect(mx + 2, my + 2, mw - 4, mh - 4); // Внутренний фон
+  ctx.fillRect(mx + 2, my + 2, mw - 4, mh - 4);
 
-  // Заголовок (чуть выше подняли для красоты)
+  // Заголовок
   ctx.textAlign = 'center';
   ctx.fillStyle = '#4fd1ff';
-  ctx.font = 'bold 36px monospace'; // Шрифт чуть крупнее
+  ctx.font = 'bold 36px monospace';
   ctx.fillText('РЫБКА И КРАБ', canvas.width / 2, my + 70);
 
   ctx.fillStyle = '#dde';
-  ctx.font = '18px monospace'; // Подзаголовок тоже чуть крупнее
+  ctx.font = '18px monospace';
   ctx.fillText('Головоломка в стиле Boulder Dash', canvas.width / 2, my + 105);
 
-  // Кнопки (расположение подстроим под новую высоту)
-  const bw = 260, bh = 50; // Кнопки тоже чуть шире и выше
+  // Подготовка массива кнопок для кликов
+  MENU_BUTTONS = [];
+
+  const bw = 260, bh = 50;
   const sx = (canvas.width - bw) / 2;
 
-  const drawBtn = (txt, y, col) => {
+  const drawBtn = (txt, y, col, actionName) => {
     ctx.fillStyle = '#2c4055';
     ctx.fillRect(sx, y, bw, bh);
     ctx.strokeStyle = col;
     ctx.lineWidth = 2;
     ctx.strokeRect(sx, y, bw, bh);
     ctx.fillStyle = '#fff';
-    ctx.font = 'bold 20px monospace'; // Текст кнопок крупнее
+    ctx.font = 'bold 20px monospace';
     ctx.fillText(txt, canvas.width / 2, y + 32);
+
+    // Сохраняем зону клика
+    MENU_BUTTONS.push({ x: sx, y: y, w: bw, h: bh, action: actionName });
   };
 
-  // Сместили кнопки ниже из-за увеличенного заголовка
-  drawBtn('[ENTER] Играть', my + 160, '#4fd1ff');
-  drawBtn('[T] Обучение', my + 230, '#ffd24a');
-  drawBtn('[E] Редактор', my + 300, '#3fbf5f');
+  drawBtn('[ENTER] Играть', my + 160, '#4fd1ff', 'start');
+  drawBtn('[T] Обучение', my + 230, '#ffd24a', 'tutorial');
+  drawBtn('[E] Редактор', my + 300, '#3fbf5f', 'editor');
 
   ctx.font = '12px monospace';
   ctx.fillStyle = '#789';
   ctx.fillText('Стрелки/WASD | R — рестарт | M — меню', canvas.width / 2, canvas.height - 20);
 }
+
 
 function drawGameOverlay() {
   ctx.fillStyle = 'rgba(0,0,0,0.65)';
@@ -1156,6 +1203,12 @@ function drawGameOverlay() {
 function updateHUD() {
   const el = document.getElementById('info');
 
+  // Получаем ссылки на элементы, которые нужно скрывать
+  const btnPrev = document.getElementById('btn-prev');
+  const btnNext = document.getElementById('btn-next');
+  const btnRestart = document.getElementById('btn-restart');
+
+  // 1. Сначала определяем текст для info (как было раньше)
   if (state === 'menu') {
     el.textContent = '';
   } else if (state === 'tutorial') {
@@ -1166,16 +1219,32 @@ function updateHUD() {
     el.textContent = 'Редактор (ЛКМ — ставить, ПКМ — стирать)';
   } else {
     const isTestMode = wasInEditor || document.getElementById('editor-ui').style.display === 'block';
-
     if (isTestMode && (state === 'playing' || state === 'tutorial')) {
       el.textContent = `[E] В редактор | [R] Рестарт | Медузы: ${world?.collected || 0}/${world?.goal || 0}`;
     } else {
-      // Обычная игра
       const ep = EPISODES[currentEpisodeIndex];
       el.textContent = (ep && world)
         ? `Эп.1 | Ур.${levelIndex + 1}/${ep.levels.length} | Медузы:${world.collected}/${world.goal}`
         : 'Загрузка...';
     }
+  }
+
+  // 2. Теперь управляем видимостью кнопок навигации
+
+  // Если мы в МЕНЮ или РЕДАКТОРЕ -> Прячем стрелки и рестарт
+  if (state === 'menu' || state === 'editor') {
+    if(btnPrev) btnPrev.style.display = 'none';
+    if(btnNext) btnNext.style.display = 'none';
+    if(btnRestart) btnRestart.style.display = 'none';
+    // Info тоже можно спрятать, чтобы не мешало
+    if(el) el.style.visibility = 'hidden';
+  }
+  // Если мы ИГРАЕМ / ТУТОРИАЛ / ПОБЕДА / СМЕРТЬ -> Показываем всё
+  else {
+    if(btnPrev) btnPrev.style.display = 'inline-block';
+    if(btnNext) btnNext.style.display = 'inline-block';
+    if(btnRestart) btnRestart.style.display = 'inline-block';
+    if(el) el.style.visibility = 'visible';
   }
 }
 

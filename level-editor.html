@@ -128,6 +128,8 @@
 </div>
 
 <script>
+let portalPairId = 1;
+let portalBtnId = -1;
 // ==================== КОНСТАНТЫ ====================
 const CELL = 28;
 const RULER = 24;
@@ -153,18 +155,22 @@ const SPRITE_PATHS = {
   doorClosed:    ASSET_DIR + 'door-closed.png',
   doorOpen:      ASSET_DIR + 'door-open.png',
   doorBroken:    ASSET_DIR + 'door-broken.png',
+  portal:        ASSET_DIR + 'portal.png',
+  exit:          ASSET_DIR + 'exit.png',
 };
 
 const TILES = [
   { ch: ' ', color: '#16202a', label: 'Пусто',        sprite: null },
   { ch: '#', color: '#3a4a5a', label: 'Стена',        sprite: 'wall' },
   { ch: '.', color: '#1a7a8a', label: 'Пол',          sprite: null },
-  { ch: '*', color: '#4fd1ff', label: 'Медуза',       sprite: 'jellyfish' },
-  { ch: '~', color: '#3fbf5f', label: 'Водоросли',    sprite: 'weed' },
+  { ch: '*', color: '#4fd1ff', label: 'Медуза',       sprite: 'jellyfish1' },
+  { ch: '~', color: '#3fbf5f', label: 'Водоросли',    sprite: 'weed1' },
   { ch: 'x', color: '#e04a4a', label: 'Мина',         sprite: 'bomb' },
   { ch: 'X', color: '#ff8a3a', label: 'Большая мина', sprite: 'bigBomb1' },
   { ch: 'O', color: '#8a7a5a', label: 'Камень',       sprite: 'stone' },
   { ch: '@', color: '#ffd24a', label: 'Игрок',        sprite: 'player' },
+  { ch: 'E', color: '#c46a2a', label: 'Выход',        sprite: 'exit' },
+  //{ ch: 'P', color: '#4fd1ff', label: 'Портал',       sprite: 'portal' }
 ];
 
 const CRABS = [
@@ -202,6 +208,7 @@ let grid = [];
 let enemies = [];
 let buttons = [];
 let doors = [];
+let portals = [];
 
 let currentTile = '#';
 let currentCrab = null;
@@ -221,7 +228,7 @@ const codeOut = document.getElementById('codeOut');
 
 function buildPalette() {
   const pal = document.getElementById('palette');
-  [...pal.querySelectorAll('.tile-btn, .crab-row, .elem-row, h3.crabs-h, h3.elems-h')].forEach(el => el.remove());
+  [...pal.querySelectorAll('.tile-btn, .crab-row, .elem-row, .portal-row, h3.crabs-h, h3.elems-h, h3.portals-h')].forEach(el => el.remove());
 
   // --- Тайлы ---
   for (const t of TILES) {
@@ -267,12 +274,13 @@ function buildPalette() {
     pal.appendChild(row);
   }
 
-  // --- Кнопки / Двери ---
+  // --- ЭЛЕМЕНТЫ (Кнопки, Двери) ---
   const h3e = document.createElement('h3');
-  h3e.className = 'elems-h'; h3e.textContent = 'Кнопки / Двери';
+  h3e.className = 'elems-h';
+  h3e.textContent = 'Элементы';
   pal.appendChild(h3e);
 
-  // Кнопка
+  // 1. КНОПКА
   {
     const row = document.createElement('div'); row.className = 'elem-row';
     const btn = document.createElement('button');
@@ -292,14 +300,14 @@ function buildPalette() {
       if (i === buttonDoorId) opt.selected = true;
       idSel.appendChild(opt);
     }
-    idSel.title = 'doorId (связь с дверью)';
+    idSel.title = 'doorId';
     idSel.onchange = () => { buttonDoorId = parseInt(idSel.value); };
 
     row.appendChild(btn); row.appendChild(idSel);
     pal.appendChild(row);
   }
 
-  // Дверь
+  // 2. ДВЕРЬ
   {
     const row = document.createElement('div'); row.className = 'elem-row';
     const btn = document.createElement('button');
@@ -332,6 +340,52 @@ function buildPalette() {
     stateSel.onchange = () => { doorOpenState = stateSel.value === 'open'; buildPalette(); };
 
     row.appendChild(btn); row.appendChild(idSel); row.appendChild(stateSel);
+    pal.appendChild(row);
+  }
+
+  // --- ПОРТАЛЫ ---
+  const h3p = document.createElement('h3');
+  h3p.className = 'portals-h';
+  h3p.textContent = 'Порталы';
+  pal.appendChild(h3p);
+
+  {
+    const row = document.createElement('div'); row.className = 'portal-row elem-row';
+    const btn = document.createElement('button');
+    btn.className = 'tile-btn' + (currentElem === 'portal' ? ' active' : '');
+    const sw = document.createElement('canvas');
+    sw.className = 'tile-swatch'; sw.width = SWATCH; sw.height = SWATCH;
+    drawPortalSwatch(sw);
+    const label = document.createElement('span'); label.textContent = 'Портал';
+    btn.appendChild(sw); btn.appendChild(label);
+    btn.onclick = () => { currentElem = 'portal'; currentCrab = null; buildPalette(); };
+
+    // pairId (1..9)
+    const pairSel = document.createElement('select');
+    pairSel.className = 'id-sel';
+    for (let i = 1; i <= 9; i++) {
+      const opt = document.createElement('option');
+      opt.value = i; opt.textContent = i;
+      if (i === portalPairId) opt.selected = true;
+      pairSel.appendChild(opt);
+    }
+    pairSel.title = 'pairId (пара порталов)';
+    pairSel.onchange = () => { portalPairId = parseInt(pairSel.value); };
+
+    // btnId (-1..9)
+    const btnSel = document.createElement('select');
+    btnSel.className = 'state-sel';
+    for (let i = -1; i <= 9; i++) {
+      if (i === 0) continue;
+      const opt = document.createElement('option');
+      opt.value = i; opt.textContent = i;
+      if (i === portalBtnId) opt.selected = true;
+      btnSel.appendChild(opt);
+    }
+    btnSel.title = 'btnId (кнопка, -1 = всегда активен)';
+    btnSel.onchange = () => { portalBtnId = parseInt(btnSel.value); };
+
+    row.appendChild(btn); row.appendChild(pairSel); row.appendChild(btnSel);
     pal.appendChild(row);
   }
 }
@@ -407,6 +461,29 @@ function drawDoorSwatch(canvas, open) {
   c.strokeRect(1.5, 1.5, s-3, s-3);
 }
 
+function drawPortalSwatch(canvas) {
+  const c = canvas.getContext('2d');
+  const s = canvas.width;
+  c.imageSmoothingEnabled = false;
+  c.clearRect(0, 0, s, s);
+  const spr = SPRITES['portal'];
+  if (spr) {
+    const scale = Math.min(s / spr.width, s / spr.height);
+    const dw = spr.width * scale, dh = spr.height * scale;
+    c.drawImage(spr, (s - dw) / 2, (s - dh) / 2, dw, dh);
+    return;
+  }
+  c.fillStyle = '#4fd1ff';
+  c.beginPath();
+  c.arc(s / 2, s / 2, s * 0.38, 0, Math.PI * 2);
+  c.fill();
+  c.fillStyle = '#fff';
+  c.font = 'bold 9px monospace';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText('P', s / 2, s / 2 + 0.5);
+}
+
 function hexLum(hex) {
   const r = parseInt(hex.slice(1,3),16)/255;
   const g = parseInt(hex.slice(3,5),16)/255;
@@ -420,6 +497,7 @@ function newBoard() {
   H = clamp(parseInt(document.getElementById('inH').value) || 10, 3, 30);
   document.getElementById('inW').value = W;
   document.getElementById('inH').value = H;
+
   grid = [];
   for (let y = 0; y < H; y++) {
     const row = [];
@@ -429,17 +507,27 @@ function newBoard() {
     }
     grid.push(row);
   }
-  enemies = []; buttons = []; doors = [];
+
+  enemies = [];
+  buttons = [];
+  doors = [];
+  portals = []; // <-- ОЧИСТКА
+
   resizeBoard();
   drawBoard();
 }
 
 function clearBoard() {
-  if (!confirm('Очистить поле, убрать крабов/кнопки/двери?')) return;
+  if (!confirm('Очистить поле, убрать крабов/кнопки/двери/порталы?')) return;
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++)
       grid[y][x] = '.';
-  enemies = []; buttons = []; doors = [];
+
+  enemies = [];
+  buttons = [];
+  doors = [];
+  portals = [];
+
   drawBoard();
 }
 
@@ -516,6 +604,54 @@ function drawBoard() {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(String(d.doorId), px + CELL/2, py + CELL/2);
+  }
+
+  // === ОТРИСОВКА ПОРТАЛОВ (НИЖНИЙ ИНСТРУМЕНТ) ===
+  for (const p of portals) {
+    const px = RULER + p.x * CELL;
+    const py = RULER + p.y * CELL;
+
+    // 1. Рисуем фон клетки (чтобы перекрыть тайл под ним)
+    ctx.fillStyle = '#16202a';
+    ctx.fillRect(px, py, CELL, CELL);
+
+    // 2. Рисуем спрайт или заглушку
+    if (SPRITES['portal'] && SPRITES['portal'].complete && SPRITES['portal'].naturalWidth > 0) {
+      const img = SPRITES['portal'];
+      const scale = Math.min(CELL / img.width, CELL / img.height);
+      const dw = img.width * scale;
+      const dh = img.height * scale;
+      ctx.drawImage(img, px + (CELL - dw)/2, py + (CELL - dh)/2, dw, dh);
+    } else {
+      // Заглушка: Синий круг
+      ctx.fillStyle = '#4fd1ff';
+      ctx.beginPath();
+      ctx.arc(px + CELL/2, py + CELL/2, CELL*0.4, 0, Math.PI*2);
+      ctx.fill();
+
+      // Белая буква P внутри
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 12px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('P', px + CELL/2, py + CELL/2);
+    }
+
+    // 3. Подписи ID (Pair и Button)
+    ctx.fillStyle = '#fff';
+    ctx.strokeStyle = 'rgba(0,0,0,0.8)';
+    ctx.lineWidth = 2;
+    ctx.font = 'bold 9px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+
+    // PairID сверху
+    ctx.strokeText(`P:${p.pairId}`, px + CELL/2, py + 2);
+    ctx.fillText(`P:${p.pairId}`, px + CELL/2, py + 2);
+
+    // BtnID снизу
+    ctx.strokeText(`B:${p.btnId}`, px + CELL/2, py + CELL - 12);
+    ctx.fillText(`B:${p.btnId}`, px + CELL/2, py + CELL - 12);
   }
 
   // Кнопки — спрайт ракушки (или fallback-кружок)
@@ -613,6 +749,7 @@ function clearCell(x, y) {
   enemies = enemies.filter(e => !(e.x === x && e.y === y));
   buttons = buttons.filter(b => !(b.x === x && b.y === y));
   doors   = doors.filter(d => !(d.x === x && d.y === y));
+  portals = portals.filter(p => !(p.x === x && p.y === y));
 }
 
 function paintAt(ev) {
@@ -636,7 +773,17 @@ function paintAt(ev) {
     buttons.push({ x: c.x, y: c.y, doorId: buttonDoorId });
   } else if (currentElem === 'door') {
     doors.push({ x: c.x, y: c.y, doorId: doorDoorId, open: doorOpenState });
-  } else {
+  }
+  // === НОВОЕ: Установка Портала ===
+  else if (currentElem === 'portal') {
+    portals.push({
+      x: c.x,
+      y: c.y,
+      pairId: portalPairId,
+      btnId: portalBtnId
+    });
+  }
+  else {
     grid[c.y][c.x] = currentTile;
   }
 
@@ -664,6 +811,7 @@ function generate() {
     for (let x = 0; x < W; x++)
       if (grid[y][x] === '*') jellyCount++;
 
+  // --- Сборка крабов ---
   let enemiesCode = '  enemies: [\n';
   if (enemies.length === 0) enemiesCode += '    // (нет крабов)\n';
   else for (const e of enemies) {
@@ -674,6 +822,7 @@ function generate() {
   }
   enemiesCode += '  ],';
 
+  // --- Сборка кнопок ---
   let buttonsCode = '  buttons: [\n';
   if (buttons.length === 0) buttonsCode += '    // (нет кнопок)\n';
   else for (const b of buttons) {
@@ -681,6 +830,7 @@ function generate() {
   }
   buttonsCode += '  ],';
 
+  // --- Сборка дверей ---
   let doorsCode = '  doors: [\n';
   if (doors.length === 0) doorsCode += '    // (нет дверей)\n';
   else for (const d of doors) {
@@ -688,11 +838,20 @@ function generate() {
   }
   doorsCode += '  ],';
 
+ // --- Сборка порталов (из массива portals) ---
+  let portalsCode = '  portals: [\n';
+  if (portals.length === 0) portalsCode += '    // (нет порталов)\n';
+  else for (const p of portals) {
+    portalsCode += `    { x: ${p.x}, y: ${p.y}, pairId: ${p.pairId}, btnId: ${p.btnId} },\n`;
+  }
+  portalsCode += '  ],';
+
   const obj = `{
   ascii: \`${ascii}\`,
 ${enemiesCode}
 ${buttonsCode}
 ${doorsCode}
+${portalsCode}
   goal: ${jellyCount || 1},
 }`;
 
@@ -700,7 +859,7 @@ ${doorsCode}
   codeOut.select();
 
   const hint = document.getElementById('copyHint');
-  hint.textContent = `Медуз: ${jellyCount}, крабов: ${enemies.length}, кнопок: ${buttons.length}, дверей: ${doors.length}. Скопировано.`;
+  hint.textContent = `Медуз: ${jellyCount}, крабов: ${enemies.length}, кнопок: ${buttons.length}, дверей: ${doors.length}, порталов: ${portals.length}. Скопировано.`;
   try { document.execCommand('copy'); } catch(e) {}
 }
 

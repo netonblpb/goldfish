@@ -277,9 +277,13 @@ function handleMenuClick(e) {
 
 // ============ РЕДАКТОР ============
 const editor = {
-  W:15, H:10, grid:[], enemies:[], buttons:[], doors:[],
+  W:15, H:10, grid:[], enemies:[], buttons:[], doors:[], portals:[],
   currentTile:'#', currentCrab:null, currentElem:null,
   crabDir:'up', buttonId:1, doorId:1, doorOpen:false,
+    // === НОВЫЕ СВОЙСТВА ДЛЯ ПОРТАЛОВ ===
+  portalPairId: 1,
+  portalBtnId: -1,
+  portalDisabled: false,
   isDrawing:false, eraseMode:false,
   canvas:null, ctx:null, CELL:32, RULER:24,
 
@@ -303,7 +307,7 @@ const editor = {
   newLevel: function() {
     this.grid = Array.from({length:this.H}, (_,y) =>
       Array.from({length:this.W}, (_,x) => (x===0||y===0||x===this.W-1||y===this.H-1)?'#':'.'));
-    this.enemies=[]; this.buttons=[]; this.doors=[];
+    this.enemies=[]; this.buttons=[]; this.doors=[]; this.portals=[]; // <-- ДОБАВИЛИ this.portals=[]
     this.draw();
   },
 
@@ -325,7 +329,7 @@ const editor = {
       {ch:'*',name:'Медуза',sprite:'jellyfish1'}, {ch:'~',name:'Водоросли',sprite:'weed1'},
       {ch:'O',name:'Камень',sprite:'stone'}, {ch:'x',name:'Мина',sprite:'bomb'},
       {ch:'X',name:'Большая мина',sprite:'bigBomb1'}, {ch:'@',name:'Игрок',sprite:'fishNeutral'},
-      {ch:'E', name:'Выход', sprite:'exit'}
+      {ch:'E', name:'Выход', sprite:'exit'} //, {ch:'P', name:'Портал', sprite:'portal'}
     ];
 
     tiles.forEach(t => {
@@ -555,6 +559,133 @@ const editor = {
 
     createElemBtn('button', 'button');
     createElemBtn('door', 'doorClosed');
+
+    // === 4. ПОРТАЛ (в разделе Элементы) ===
+    {
+      const btn = document.createElement('button');
+      btn.className = 'tile-btn' + (this.currentElem === 'portal' ? ' active' : '');
+
+      const row = document.createElement('div');
+      row.style.display = 'flex';
+      row.style.alignItems = 'center';
+      row.style.gap = '8px';
+      row.style.width = '100%';
+
+      // Иконка
+      const sw = document.createElement('canvas');
+      sw.className = 'tile-swatch';
+      sw.width = 16; sw.height = 16;
+      const c = sw.getContext('2d');
+      c.fillStyle = '#16202a'; c.fillRect(0, 0, 16, 16);
+
+      const img = SPRITES['portal'];
+      if (img && img.complete && img.naturalWidth > 0) {
+        const s = Math.min(16 / img.width, 16 / img.height);
+        c.drawImage(img, (16 - img.width * s) / 2, (16 - img.height * s) / 2, img.width * s, img.height * s);
+      } else {
+        c.fillStyle = '#4fd1ff';
+        c.beginPath(); c.arc(8, 8, 6, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#fff'; c.font = 'bold 10px monospace';
+        c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.fillText('P', 8, 8);
+      }
+
+      // Pair ID
+      const pairSel = document.createElement('select');
+      pairSel.className = 'id-selector';
+      pairSel.title = 'Pair ID';
+      for (let i = 1; i <= 9; i++) {
+        const opt = document.createElement('option');
+        opt.value = i; opt.textContent = i;
+        if (i === this.portalPairId) opt.selected = true;
+        pairSel.appendChild(opt);
+      }
+      pairSel.onchange = () => {
+        this.portalPairId = parseInt(pairSel.value);
+        if (this.currentElem !== 'portal') {
+          this.currentElem = 'portal';
+          this.currentCrab = null;
+          this.buildPalette();
+          return;
+        }
+      };
+      pairSel.onclick = (ev) => ev.stopPropagation();
+
+      // Btn ID (-1 = без кнопки)
+      const btnSel = document.createElement('select');
+      btnSel.className = 'id-selector';
+      btnSel.title = 'Button ID (-1 = Off)';
+
+      const optNone = document.createElement('option');
+      optNone.value = -1; optNone.textContent = '-1';
+      if (this.portalBtnId === -1) optNone.selected = true;
+      btnSel.appendChild(optNone);
+
+      for (let i = 1; i <= 9; i++) {
+        const opt = document.createElement('option');
+        opt.value = i; opt.textContent = i;
+        if (i === this.portalBtnId) opt.selected = true;
+        btnSel.appendChild(opt);
+      }
+      btnSel.onchange = () => {
+        this.portalBtnId = parseInt(btnSel.value);
+        if (this.currentElem !== 'portal') {
+          this.currentElem = 'portal';
+          this.currentCrab = null;
+          this.buildPalette();
+          return;
+        }
+      };
+      btnSel.onclick = (ev) => ev.stopPropagation();
+
+      // Чекбокс «выкл.» — справа
+      const cbWrap = document.createElement('span');
+      cbWrap.style.display = 'flex';
+      cbWrap.style.alignItems = 'center';
+      cbWrap.style.gap = '3px';
+      cbWrap.style.marginLeft = 'auto';
+
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.id = 'portal-disabled-inline';
+      cb.checked = this.portalDisabled;
+      cb.style.margin = '0';
+      cb.onchange = () => {
+        this.portalDisabled = cb.checked;
+        if (this.currentElem !== 'portal') {
+          this.currentElem = 'portal';
+          this.currentCrab = null;
+          this.buildPalette();
+          return;
+        }
+      };
+      cb.onclick = (ev) => ev.stopPropagation();
+
+      const lbl = document.createElement('label');
+      lbl.htmlFor = 'portal-disabled-inline';
+      lbl.style.color = '#9cf';
+      lbl.style.cursor = 'pointer';
+      lbl.style.fontSize = '11px';
+      lbl.textContent = 'выкл.';
+      lbl.onclick = (ev) => ev.stopPropagation();
+
+      cbWrap.appendChild(cb);
+      cbWrap.appendChild(lbl);
+
+      row.appendChild(sw);
+      row.appendChild(pairSel);
+      row.appendChild(btnSel);
+      row.appendChild(cbWrap);
+
+      btn.appendChild(row);
+
+      btn.onclick = () => {
+        this.currentElem = 'portal';
+        this.currentCrab = null;
+        this.buildPalette();
+      };
+      pal.appendChild(btn);
+    }
   },
 
 
@@ -569,11 +700,14 @@ const editor = {
     const c = this.getCell(e);
     if (!c) return;
 
-    // Очищаем клетку перед установкой нового элемента
-    this.grid[c.y][c.x] = '.';
+    // === ОЧИСТКА КЛЕТКИ ОТ ВСЕХ ОБЪЕКТОВ ===
+    this.grid[c.y][c.x] = '.'; // Сбрасываем тайл карты
+
+    // Удаляем объекты из отдельных списков, если они были в этой клетке
     this.enemies = this.enemies.filter(en => en.x !== c.x || en.y !== c.y);
     this.buttons = this.buttons.filter(b => b.x !== c.x || b.y !== c.y);
-    this.doors = this.doors.filter(d => d.x !== c.x || d.y !== c.y);
+    this.doors   = this.doors.filter(d => d.x !== c.x || d.y !== c.y);
+    this.portals = this.portals.filter(p => p.x !== c.x || p.y !== c.y); // <-- НОВОЕ: Чистим порталы
 
     if (this.eraseMode) {
       this.draw();
@@ -596,11 +730,21 @@ const editor = {
     else if (this.currentElem === 'door') {
       this.doors.push({ x: c.x, y: c.y, doorId: this.doorId, open: this.doorOpen });
     }
-    // 4. Тайл "Пусто" (удаляет пол)
+    // === 4. НОВОЕ: Установка Портала ===
+    else if (this.currentElem === 'portal') {
+      this.portals.push({
+        x: c.x,
+        y: c.y,
+        pairId: this.portalPairId,
+        btnId: this.portalBtnId,
+        disabled: this.portalDisabled
+      });
+    }
+    // 5. Тайл "Пусто" (удаляет пол)
     else if (this.currentTile === '=') {
       this.grid[c.y][c.x] = '=';
     }
-    // 5. Обычные тайлы (стена, пол, медуза и т.д.)
+    // 6. Обычные тайлы (стена, пол, медуза и т.д.)
     else {
       this.grid[c.y][c.x] = this.currentTile;
     }
@@ -637,7 +781,7 @@ const editor = {
         const sprMap = {
           '#': 'wall', '*': 'jellyfish1', '~': 'weed1',
           'O': 'stone', 'x': 'bomb', 'X': 'bigBomb1', '@': 'fishNeutral',
-          'E': 'exit' // === ДОБАВЛЕНО: Связь символа E со спрайтом exit ===
+          'E': 'exit', 'P': 'portal'
         };
         const sn = sprMap[ch];
 
@@ -720,6 +864,45 @@ const editor = {
       );
     });
 
+        // === ОТРИСОВКА ПОРТАЛОВ ===
+    this.portals.forEach(p => {
+      const px = this.RULER + p.x * this.CELL;
+      const py = this.RULER + p.y * this.CELL;
+
+      // фон клетки
+      this.ctx.fillStyle = '#1a7a8a';
+      this.ctx.fillRect(px, py, this.CELL, this.CELL);
+
+      // спрайт или заглушка
+      const img = SPRITES['portal'];
+      if (img && img.complete && img.naturalWidth > 0) {
+        const s = Math.min(this.CELL / img.width, this.CELL / img.height);
+        this.ctx.drawImage(img, px + (this.CELL - img.width * s) / 2, py + (this.CELL - img.height * s) / 2, img.width * s, img.height * s);
+      } else {
+        this.ctx.fillStyle = '#4fd1ff';
+        this.ctx.beginPath();
+        this.ctx.arc(px + this.CELL / 2, py + this.CELL / 2, this.CELL * 0.4, 0, Math.PI * 2);
+        this.ctx.fill();
+        this.ctx.fillStyle = '#fff';
+        this.ctx.font = 'bold 12px monospace';
+        this.ctx.textAlign = 'center';
+        this.ctx.textBaseline = 'middle';
+        this.ctx.fillText('P', px + this.CELL / 2, py + this.CELL / 2);
+      }
+
+      // подписи Pair / Btn
+      this.ctx.fillStyle = '#fff';
+      this.ctx.strokeStyle = 'rgba(0,0,0,0.8)';
+      this.ctx.lineWidth = 2;
+      this.ctx.font = 'bold 9px monospace';
+      this.ctx.textAlign = 'center';
+      this.ctx.textBaseline = 'top';
+      this.ctx.strokeText(`P:${p.pairId}`, px + this.CELL / 2, py + 2);
+      this.ctx.fillText(`P:${p.pairId}`, px + this.CELL / 2, py + 2);
+      this.ctx.strokeText(`B:${p.btnId}`, px + this.CELL / 2, py + this.CELL - 12);
+      this.ctx.fillText(`B:${p.btnId}`, px + this.CELL / 2, py + this.CELL - 12);
+    });
+
     this.enemies.forEach(e => {
       const sn = e.clawSide === 'left' ? 'crabLeft' : e.clawSide === 'right' ? 'crabRight' : 'crab';
       if (SPRITES[sn]) {
@@ -761,6 +944,7 @@ const editor = {
       enemies: JSON.parse(JSON.stringify(this.enemies)),
       buttons: this.buttons.map(b => ({ ...b, doorId: Number(b.doorId ?? 0) })),
       doors: this.doors.map(d => ({ ...d, doorId: Number(d.doorId ?? 0), open: !!d.open })),
+      portals: JSON.parse(JSON.stringify(this.portals)),   // <-- добавлено
       goal: jellyfishCount
     };
 
@@ -804,7 +988,17 @@ const editor = {
         const data = JSON.parse(e.target.result);
         if (!data.ascii) throw new Error("В файле отсутствует поле 'ascii'");
 
-        const rows = data.ascii.split('\n').filter(r => r.length > 0);
+        let rawRows;
+        if (Array.isArray(data.ascii)) {
+            rawRows = data.ascii;
+        } else if (typeof data.ascii === 'string') {
+            rawRows = data.ascii.split('\n');
+        } else {
+            throw new Error("Invalid level format: ascii must be string or array");
+        }
+
+        // Фильтруем пустые строки
+        const rows = rawRows.filter(r => r && r.trim().length > 0);
         const H = rows.length;
         const W = Math.max(...rows.map(r => r.length));
 
@@ -823,6 +1017,7 @@ const editor = {
         this.enemies = data.enemies || [];
         this.buttons = data.buttons || [];
         this.doors = data.doors || [];
+        this.portals = data.portals || [];
 
         document.getElementById('ed-w').value = W;
         document.getElementById('ed-h').value = H;
@@ -840,7 +1035,6 @@ const editor = {
   },
 
   testLevel: function() {
-    // Проверка игрока
     let hasPlayer = false;
     for (let y = 0; y < this.H; y++)
       for (let x = 0; x < this.W; x++)
@@ -851,7 +1045,6 @@ const editor = {
       return;
     }
 
-    // ⚠️ ДИНАМИЧЕСКИЙ ПОДСЧЕТ МЕДУЗ
     let jellyfishCount = 0;
     for (let y = 0; y < this.H; y++)
       for (let x = 0; x < this.W; x++)
@@ -862,11 +1055,15 @@ const editor = {
     let ascii = "";
     for (let y = 0; y < this.H; y++) ascii += this.grid[y].join('') + "\n";
 
+    // === ИСПОЛЬЗУЕМ ГОТОВЫЙ МАССИВ PORTALS ИЗ РЕДАКТОРА ===
+    const defPortals = JSON.parse(JSON.stringify(this.portals));
+
     const def = {
       ascii: ascii.trim(),
       enemies: JSON.parse(JSON.stringify(this.enemies)),
       buttons: JSON.parse(JSON.stringify(this.buttons)),
       doors: JSON.parse(JSON.stringify(this.doors)),
+      portals: defPortals, // <-- ПЕРЕДАЕМ НАСТРОЕННЫЕ ПОРТАЛЫ
       goal: jellyfishCount
     };
 
@@ -874,7 +1071,6 @@ const editor = {
       world = parseLevel(def);
       if (!world || !world.player) throw new Error("Уровень некорректен");
 
-      // ⚠️ ЯВНАЯ ИНИЦИАЛИЗАЦИЯ СЧЕТЧИКА
       world.collected = 0;
       world.goal = def.goal;
 
@@ -882,6 +1078,9 @@ const editor = {
       sceneManager.resetWorldVisuals();
       document.getElementById('editor-ui').style.display = 'none';
       document.getElementById('hud').style.display = 'flex';
+
+      console.log('EDITOR TEST: Sent portals:', defPortals.length, 'Data:', defPortals);
+
     } catch (e) {
       console.error("Ошибка запуска теста:", e);
       alert("Не удалось запустить уровень: " + e.message);
@@ -927,6 +1126,12 @@ function updateLogic(dt) {
     p.moveT = Math.min(1, p.moveT + dt / Math.max(0.0001, p.moveDur));
     if (p.moveT >= 1) {
       p.vx = p.x; p.vy = p.y; p.fromX = p.x; p.fromY = p.y;
+      // --- Разворот после завершения шага (если был занятый портал) ---
+      if (p.pendingTurnBack !== undefined) {
+        p.dir = p.pendingTurnBack;
+        p.pendingTurnBack = undefined;
+        setTargetAngle(p, p.dir, FISH_SPRITE_FACING, 0);
+      }
     } else {
       p.vx = lerp(p.fromX, p.x, p.moveT);
       p.vy = lerp(p.fromY, p.y, p.moveT);
@@ -1233,7 +1438,7 @@ function drawHelpScreen() {
         { spr: 'bomb',        name: 'Мина', desc: 'Взрывается при контакте.' },
         { spr: 'bigBomb1',    name: 'Большая мина', desc: 'Взрыв радиуса 2 клетки.' },
         { spr: 'exit',        name: 'Выход', desc: 'Открывается после сбора целей.' },
-        { spr: 'crab',        name: 'Краб', desc: 'Враг. Патрулирует или ходит по клешне.' }
+        { spr: 'crab',        name: 'Краб', desc: 'Враг. Патрулирует территорию.' }
     ];
 
     let yStart = my + 100;

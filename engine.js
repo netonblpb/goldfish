@@ -49,6 +49,7 @@ const SPRITE_PATHS = {
     crabRight:     ASSET_DIR + 'crab-right.png',
     stone:         ASSET_DIR + 'rock.png',
     stoneOnButton: ASSET_DIR + 'rock-on-button.png',
+    stoneOnPortal: ASSET_DIR + 'rock-on-portal.png',
     jellyfish1:    ASSET_DIR + 'jellyfish-1.png',
     jellyfish2:    ASSET_DIR + 'jellyfish-2.png',
     weed1:         ASSET_DIR + 'weed-1.png',
@@ -61,6 +62,7 @@ const SPRITE_PATHS = {
     doorClosed:    ASSET_DIR + 'door-closed.png',
     doorOpen:      ASSET_DIR + 'door-open.png',
     doorBroken:    ASSET_DIR + 'door-broken.png',
+    portal:        ASSET_DIR + 'portal.png',
     exit:          ASSET_DIR + 'exit.png',
 };
 const CRAB_SPRITE_FACING = 'up';
@@ -124,7 +126,7 @@ function parseLevel(levelDef) {
     const w = Math.max(...lines.map(l => l.length));
     const h = lines.length;
     const tiles = [];
-    const stones = [], mines = [];
+    const stones = [], mines = [], portals = [];
     const jellyfish = new Set();
     let player = null;
     let totalJelly = 0;
@@ -151,16 +153,27 @@ function parseLevel(levelDef) {
                 case 'x': t = '.'; mines.push({x, y, radius:0, exploded:false, pendingExplode:false}); break;
                 case 'X': t = '.'; mines.push({x, y, radius:1, exploded:false, pendingExplode:false}); break;
 
-                case 'O': stones.push({x, y}); break;
+                case 'O': stones.push({x, y, tpLock: false}); break;
 
                 case '@':
-                    player = {x, y, dir:0};
+                    player = {x, y, dir:0, tpLock: false};
                     t = '.';
                     break;
 
                 case 'E':
                     exit = { x, y, active: false, justOpened: false };
                     t = '.';
+                    break;
+                case 'P':
+                    t = '.';
+                    portals.push({
+                        x: Number(p.x),
+                                 y: Number(p.y),
+                                 pairId: Number(p.pairId ?? 0),
+                                 btnId: Number(p.btnId ?? -1),
+                                 disabled: !!p.disabled,
+                                 isActive: !p.disabled
+                    });
                     break;
 
                 default:
@@ -179,6 +192,7 @@ function parseLevel(levelDef) {
             clawSide: e.clawSide ?? null,
             alive: true,
             kind: e.kind,
+            tpLock: false
         });
     }
 
@@ -188,9 +202,39 @@ function parseLevel(levelDef) {
         return { x: d.x, y: d.y, doorId: d.doorId, initialState: init, open: init, broken: false };
     });
 
-    return { w, h, tiles, stones, enemies, player, mines, jellyfish, totalJelly,
+    // === НОВОЕ: Обработка Порталов ===
+    const finalPortals = [];
+
+    if (levelDef.portals && Array.isArray(levelDef.portals) && levelDef.portals.length > 0) {
+        console.log('PARSER: Overriding portals from JSON data. Count:', levelDef.portals.length);
+
+        // Очищаем массив, чтобы удалить заглушки из 'P'
+        portals.length = 0;
+
+        for (const p of levelDef.portals) {
+            if (p.x >= 0 && p.x < w && p.y >= 0 && p.y < h) {
+                portals.push({
+                    x: Number(p.x),
+                             y: Number(p.y),
+                             pairId: Number(p.pairId ?? 0),
+                             btnId: Number(p.btnId ?? -1),
+                             disabled: !!p.disabled,
+                             isActive: false,
+                             wasActiveAtStart: !p.disabled
+                });
+            }
+        }
+    }
+    // 2. Если JSON-порталов нет (или массив пуст), оставляем те, что нашли по символу 'P' в карте
+    else {
+        console.log('PARSER: Using ASCII portals (from symbol P). Count:', portals.length);
+    }
+
+    return {
+        w, h, tiles, stones, enemies, player, mines, jellyfish, totalJelly,
         collected: 0, effects: [], buttons, doors,
-        exit: exit
+        exit: exit,
+        portals: portals
     };
 }
 
@@ -205,22 +249,27 @@ function initVisual(obj) {
 
 // ============ ЛОГИКА МИРА ============
 function updateButtonsAndDoors(world) {
-    if (!world || !world.buttons || !world.doors) return;
+    // Проверяем наличие мира и хотя бы одного типа объектов
+    if (!world) return;
+    if (!world.buttons && !world.doors && !world.portals) return;
 
     const activeDoorIds = new Set();
 
-    world.buttons.forEach(b => {
-        const hasStone = world.stones.some(s => s.x === b.x && s.y === b.y);
-        const id = Number(b.doorId ?? 0);
-        if (hasStone) activeDoorIds.add(id);
-    });
+    // Обработка кнопок (для дверей и порталов)
+    if (world.buttons) {
+        world.buttons.forEach(b => {
+            const hasStone = world.stones.some(s => s.x === b.x && s.y === b.y);
+            const id = Number(b.doorId ?? 0);
+            if (hasStone) activeDoorIds.add(id);
+        });
+    }
 
+    // Обработка дверей (если они есть)
+    if (world.doors) {
         world.doors.forEach(d => {
-            if (d.broken) return;               // Сломанная взрывом дверь всегда открыта
+            if (d.broken) return;
             const dId = Number(d.doorId ?? 0);
             const pressed = activeDoorIds.has(dId);
-            // ⚠️ ИНВЕРСИЯ: изначально открытая дверь ЗАКРЫВАЕТСЯ при нажатии,
-            //    изначально закрытая — ОТКРЫВАЕТСЯ
             const shouldBeOpen = d.initialState ? !pressed : pressed;
             if (d.open !== shouldBeOpen) {
                 d.open = shouldBeOpen;
@@ -228,6 +277,52 @@ function updateButtonsAndDoors(world) {
                 initVisual(d);
             }
         });
+    }
+
+    // Обработка порталов
+    if (world.portals) {
+        world.portals.forEach(portal => {
+            const wasActive = portal.isActive;
+
+            if (portal.btnId === -1) {
+                portal.isActive = !portal.disabled;
+            } else {
+                const btn = world.buttons
+                ? world.buttons.find(b => Number(b.doorId) === Number(portal.btnId))
+                : null;
+
+                if (!btn) {
+                    portal.isActive = !portal.disabled;
+                } else {
+                    const hasStoneOnButton = world.stones.some(s => s.x === btn.x && s.y === btn.y);
+
+                    if (hasStoneOnButton) {
+                        portal.isActive = true;
+                    } else if (wasActive) {
+                        portal.isActive = false;
+                    } else {
+                        portal.isActive = !portal.disabled;
+                    }
+                }
+            }
+
+            // Детект включения: false → true
+            if (!wasActive && portal.isActive) {
+                const st = world.stones.find(s => s.x === portal.x && s.y === portal.y);
+                if (st && !st.tpLock) {
+                    doTeleport(world, st, portal);
+                }
+            }
+
+            // Детект выключения: true → false
+            if (wasActive && !portal.isActive) {
+                const st = world.stones.find(s => s.x === portal.x && s.y === portal.y);
+                if (st) {
+                    st.tpLock = false;
+                }
+            }
+        });
+    }
 }
 
 function doorAt(world, x, y) { return world.doors.find(d => d.x === x && d.y === y); }
@@ -242,6 +337,53 @@ function stoneAt(world, x, y)  { return world.stones.find(s => s.x===x && s.y===
 function mineAt(world, x, y)   { return world.mines.find(m => m.x===x && m.y===y); }
 function enemyAt(world, x, y)  { return world.enemies.find(e => e.alive && e.x===x && e.y===y); }
 function isPlayerAt(world, x,y){ return world.player.x===x && world.player.y===y; }
+function portalAt(world, x, y) {
+    if (!world.portals) return null;
+    return world.portals.find(p => p.x === x && p.y === y) || null;
+}
+
+function doTeleport(world, obj, fromPortal) {
+    if (!world.portals) return;
+
+    const pair = world.portals.find(p => p.pairId === fromPortal.pairId && p !== fromPortal);
+    if (!pair) return;
+
+    const occupied =
+    world.stones.some(s => s.x === pair.x && s.y === pair.y) ||
+    world.enemies.some(e => e.alive && e.x === pair.x && e.y === pair.y) ||
+    (world.player && world.player !== obj && world.player.x === pair.x && world.player.y === pair.y);
+
+    if (!occupied) {
+        obj.fromX = pair.x; obj.fromY = pair.y;
+        obj.x = pair.x; obj.y = pair.y;
+        if (obj.vx !== undefined) { obj.vx = pair.x; obj.vy = pair.y; }
+        if (obj.moveT !== undefined) { obj.moveT = 1; }
+        obj.tpLock = true;
+    } else {
+        // Тупик — остаёмся, разворот сделаем после завершения шага
+        if (obj.dir !== undefined) {
+            const dx = obj.portalEntryDx;
+            const dy = obj.portalEntryDy;
+            let idx = -1;
+
+            if (dx !== undefined && dy !== undefined) {
+                idx = DIRS.findIndex(d => d.x === -dx && d.y === -dy);
+            }
+            if (idx === -1) {
+                const backDx = Math.sign((obj.fromX ?? obj.x) - obj.x);
+                const backDy = Math.sign((obj.fromY ?? obj.y) - obj.y);
+                if (backDx !== 0 || backDy !== 0) {
+                    idx = DIRS.findIndex(d => d.x === backDx && d.y === backDy);
+                }
+            }
+            if (idx === -1) idx = (obj.dir + 2) % 4;
+
+            obj.pendingTurnBack = idx;
+        }
+        obj.tpLock = true;
+    }
+
+}
 
 function isFreeForStone(world, x, y) {
     if (!inBounds(world, x, y)) return false;
@@ -307,15 +449,17 @@ function tryMovePlayer(world, dx, dy, state) {
     const nx = p.x + dx, ny = p.y + dy;
 
     const st = stoneAt(world, nx, ny);
+    const portal = portalAt(world, nx, ny);
 
-    let stoneTargetX = -1, stoneTargetY = -1;
+    updateButtonsAndDoors(world);
 
-    if (st) {
+    // --- 2. Если в клетке всё ещё камень — обычное толкание ---
+    if (st && st.x === nx && st.y === ny) {
         if (!canPlayerEnterIgnoringStone(world, nx, ny)) return false;
-        stoneTargetX = nx + dx;
-        stoneTargetY = ny + dy;
+        const stoneTargetX = nx + dx;
+        const stoneTargetY = ny + dy;
 
-        // === ПРОВЕРКА: Нельзя толкать камень на медузу ===
+        // Нельзя толкать камень на медузу
         const jellyKey = stoneTargetX + ',' + stoneTargetY;
         if (world.jellyfish.has(jellyKey)) {
             return false;
@@ -323,12 +467,16 @@ function tryMovePlayer(world, dx, dy, state) {
 
         if (!isFreeForStone(world, stoneTargetX, stoneTargetY)) return false;
 
-        // Обычное перемещение камня (теперь он может заехать на выход)
         st.fromX = st.x; st.fromY = st.y;
         st.x = stoneTargetX; st.y = stoneTargetY;
+        const portalAtStone = portalAt(world, st.x, st.y);
+        if (portalAtStone && portalAtStone.isActive && !st.tpLock) {
+            doTeleport(world, st, portalAtStone);
+        }
         st.moveT = 0; st.moveDur = STONE_ANIM_DUR;
         st.spinStart = 0;
         st.spinTarget = STONE_SPIN_TURNS * Math.PI * 2;
+        st.tpLock = false;
         SoundEngine.play('stone_move', 0.5);
 
         // Движение игрока
@@ -340,7 +488,7 @@ function tryMovePlayer(world, dx, dy, state) {
         SoundEngine.play('water_step', 0.3);
 
     } else {
-        // Нет камня, обычная проверка проходимости
+        // Нет камня (или он уже улетел) — обычная проверка проходимости
         if (!canPlayerEnter(world, nx, ny)) return false;
 
         p.fromX = p.x; p.fromY = p.y;
@@ -351,21 +499,27 @@ function tryMovePlayer(world, dx, dy, state) {
         SoundEngine.play('water_step', 0.3);
     }
 
-    // Проверка мин
-    const m = mineAt(world, nx, ny);
+    // --- 3. Рыбка вошла в клетку активного портала — пробуем телепорт ---
+    if (portal && portal.isActive && p.x === nx && p.y === ny && !p.tpLock) {
+        p.portalEntryDx = dx;
+        p.portalEntryDy = dy;
+        doTeleport(world, p, portal);
+        //setTargetAngle(p, p.dir, FISH_SPRITE_FACING, 0);
+    } else {
+        p.tpLock = false; // обычный шаг — сброс флага
+    }
+
+    // --- 4. Общие проверки: мины, медузы, выход ---
+    const m = mineAt(world, p.x, p.y);
     if (m) {
-
         explode(world, m, state);
-
         if (!world.player.alive) {
             return { moved: true, newState: 'dead' };
         }
-
         return { moved: true, newState: state };
     }
 
-    // Сбор медуз
-    if (collectJelly(world, nx, ny)) {
+    if (collectJelly(world, p.x, p.y)) {
         world.collected++;
         if (!world.exit) {
             if (world.collected >= world.goal) {
@@ -374,9 +528,8 @@ function tryMovePlayer(world, dx, dy, state) {
         }
     }
 
-    // Проверка входа в выход (Победа)
     const exit = world.exit;
-    if (exit && exit.x === nx && exit.y === ny && exit.active) {
+    if (exit && exit.x === p.x && exit.y === p.y && exit.active) {
         return { moved: true, newState: 'won' };
     }
 
@@ -691,6 +844,24 @@ function renderWorld(ctx, world, animTime, state) {
         drawSprite(ctx, spr, d.x, d.y, 0, color, TILE*0.45);
     }
 
+    // === ОТРИСОВКА ПОРТАЛОВ (Заглушка для дебага) ===
+    if (world.portals && world.portals.length > 0) {
+        const time = performance.now() / 1000;
+
+        world.portals.forEach(p => {
+            ctx.save();
+
+            if (!p.isActive) {
+                ctx.filter = 'grayscale(1) brightness(0.5)';
+            }
+
+            const spin = p.isActive ? time * 3.5 : 0;
+            drawSprite(ctx, 'portal', p.x, p.y, 0, '#4fd1ff', TILE*0.45, spin);
+
+            ctx.restore();
+        });
+    }
+
     // === ОТРИСОВКА ВЫХОДА ===
     if (world.exit && world.exit.active) {
         const ex = world.exit;
@@ -702,7 +873,6 @@ function renderWorld(ctx, world, animTime, state) {
         }
 
         drawSprite(ctx, sprName, ex.x, ex.y, 0, '#4fd1ff', TILE*0.45);
-        // Никакого мерцания, просто рисуем спрайт
     }
 
     for (const m of world.mines) {
@@ -721,8 +891,13 @@ function renderWorld(ctx, world, animTime, state) {
         const vx = Math.round(s.vx);
         const vy = Math.round(s.vy);
         const onButton = world.buttons.some(b => b.x === vx && b.y === vy);
-        let spr = onButton ? 'stoneOnButton' : 'stone';
-        if (!SPRITES[spr]) spr = 'stone';
+        const onPortal = world.portals
+        ? world.portals.some(p => p.x === vx && p.y === vy && p.isActive)
+        : false;
+
+        let spr = 'stone';
+        if (onPortal && SPRITES['stoneOnPortal']) spr = 'stoneOnPortal';
+        else if (onButton && SPRITES['stoneOnButton']) spr = 'stoneOnButton';
 
         // 1. Вычисляем базовый псевдослучайный угол из координат клетки (0, 90, 180, 270)
         const baseAngleDeg = ((s.x * 7 + s.y * 13) % 4) * 90;

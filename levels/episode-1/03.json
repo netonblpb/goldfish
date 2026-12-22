@@ -1,10 +1,65 @@
 {
-  "id": 3,
-  "ascii": "##########\n#......@.#\n#..O...*.#\n#....X...#\n#...x.X..#\n#......X.#\n#..P...EX#\n##########",
+  "ascii": "###############\n#......#.....E#\n#...O..#.#.#..#\n#..##..#..#.#.#\n#...#..#.#.#..#\n#......#..#.#.#\n#......#......#\n###############\n#....#.#......#\n#....#.#.*#...#\n#....#.#.#*...#\n#....#.#...*#.#\n#.####.#...#*.#\n#@.....#......#\n###############",
   "enemies": [
-    { "x": 2, "y": 6, "kind": "patrol", "dir": "right" }
+    {
+      "x": 8,
+      "y": 5,
+      "kind": "claw",
+      "clawSide": "right",
+      "dir": "up"
+    }
   ],
-  "buttons": [],
+  "buttons": [
+    {
+      "x": 3,
+      "y": 4,
+      "doorId": 1
+    }
+  ],
   "doors": [],
-  "goal": 1
+  "portals": [
+    {
+      "x": 6,
+      "y": 8,
+      "pairId": 1,
+      "btnId": -1,
+      "disabled": false
+    },
+    {
+      "x": 6,
+      "y": 6,
+      "pairId": 1,
+      "btnId": -1,
+      "disabled": false
+    },
+    {
+      "x": 13,
+      "y": 13,
+      "pairId": 2,
+      "btnId": 1,
+      "disabled": false
+    },
+    {
+      "x": 1,
+      "y": 1,
+      "pairId": 2,
+      "btnId": 1,
+      "disabled": true
+    },
+    {
+      "x": 8,
+      "y": 8,
+      "pairId": 3,
+      "btnId": -1,
+      "disabled": false
+    },
+    {
+      "x": 8,
+      "y": 6,
+      "pairId": 3,
+      "btnId": -1,
+      "disabled": false
+    }
+  ],
+  "goal": 4
 }

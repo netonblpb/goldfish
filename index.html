@@ -1102,19 +1102,20 @@ const editor = {
 
 // ============ ЗАГРУЗКА ЭПИЗОДОВ ============
 async function loadEpisodes() {
+  const bust = '?v=' + Date.now();
   try {
     EPISODES = await Promise.all(["episode-1"].map(async folder => {
-      const resp = await fetch(`./levels/${folder}/index.json`);
+      const resp = await fetch(`./levels/${folder}/index.json${bust}`);
       const meta = await resp.json();
       const levels = await Promise.all(meta.map(async lvl => {
-        const fn = typeof lvl==='string' ? lvl : lvl?.file;
+        const fn = typeof lvl === 'string' ? lvl : lvl?.file;
         if (!fn) return null;
-        const r = await fetch(`./levels/${folder}/${fn}`);
+        const r = await fetch(`./levels/${folder}/${fn}${bust}`);
         return r.ok ? await r.json() : null;
       }));
-      return { id:folder, name:"Эпизод 1: Океан", levels:levels.filter(Boolean), meta };
+      return { id: folder, name: "Эпизод 1: Океан", levels: levels.filter(Boolean), meta };
     }));
-  } catch(e) { console.error('Ошибка загрузки:', e); }
+  } catch (e) { console.error('Ошибка загрузки:', e); }
 }
 
 // ============ ИГРОВОЙ ЦИКЛ ============

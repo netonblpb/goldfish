@@ -401,6 +401,7 @@ const editor = {
       // Селектор направления первого шага
       const dirSelect = document.createElement('select');
       dirSelect.className = 'id-selector';
+      dirSelect.name = 'crab-dir';
       const dirs = [
         {val:'up', label:'↑'},
         {val:'right', label:'→'},
@@ -473,6 +474,7 @@ const editor = {
       // Селектор ID
       const idSelect = document.createElement('select');
       idSelect.className = 'id-selector';
+      idSelect.name = 'elem-id';
       for (let i = 0; i <= 9; i++) {
         const opt = document.createElement('option');
         opt.value = i;
@@ -594,6 +596,7 @@ const editor = {
       const pairSel = document.createElement('select');
       pairSel.className = 'id-selector';
       pairSel.title = 'Pair ID';
+      pairSel.name = 'portal-pair';
       for (let i = 1; i <= 9; i++) {
         const opt = document.createElement('option');
         opt.value = i; opt.textContent = i;
@@ -615,6 +618,7 @@ const editor = {
       const btnSel = document.createElement('select');
       btnSel.className = 'id-selector';
       btnSel.title = 'Button ID (-1 = Off)';
+      btnSel.name = 'portal-btn';
 
       const optNone = document.createElement('option');
       optNone.value = -1; optNone.textContent = '-1';

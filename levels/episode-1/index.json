@@ -5,8 +5,8 @@
   { "file": "04.json", "name": "4" },
   { "file": "05.json", "name": "5" },
   { "file": "06.json", "name": "6" },
-
-
-
+  { "file": "07.json", "name": "7" },
+  { "file": "08.json", "name": "8" },
+  { "file": "09.json", "name": "9" },
   { "file": "10.json", "name": "10" }
 ]

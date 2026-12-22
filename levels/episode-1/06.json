@@ -1,0 +1,37 @@
+{
+  "ascii": "###########\n#.........#\n#.#######.#\n#.#.....#.#\n#.#.###x#.#\n#.#.#.**#.#\n#.#.#*#*#.#\n#E#.#.O*#.#\n#@#.#####.#\n#.#.......#\n###########",
+  "enemies": [
+    {
+      "x": 1,
+      "y": 6,
+      "kind": "claw",
+      "clawSide": "right",
+      "dir": "up"
+    }
+  ],
+  "buttons": [
+    {
+      "x": 5,
+      "y": 7,
+      "doorId": 1
+    }
+  ],
+  "doors": [],
+  "portals": [
+    {
+      "x": 1,
+      "y": 9,
+      "pairId": 1,
+      "btnId": 1,
+      "disabled": true
+    },
+    {
+      "x": 5,
+      "y": 5,
+      "pairId": 1,
+      "btnId": 1,
+      "disabled": true
+    }
+  ],
+  "goal": 5
+}

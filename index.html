@@ -137,14 +137,6 @@ let currentEpisodeIndex = 0;
 let levelIndex = 0;
 let tutorialIndex = -1;
 let wasInEditor = false;
-
-const TUTORIAL_LEVELS = [
-  { id:'t1', ascii:"###############\n#E.....#......#\n#..#...#...#..#\n#..#...#...#..#\n#..#...#...#..#\n#.@#...#...#*.#\n#..#...#...#..#\n#..#.......#..#\n#..#.......#..#\n###############", enemies:[], goal:1, hint:"Стрелки/WASD. Собери медузу!" },
-  { id:'t2', ascii:"###############\n#.............#\n#.............#\n#.....#########\n#@...O.......E#\n#.....#########\n#.............#\n#.............#\n#.............#\n###############", enemies:[], goal:0, hint:"Толкай камни (O)." },
-  { id:'t3', ascii:"###############\n#@............#\n#.............#\n#.........#####\n#.........x**E#\n#.........#####\n#.............#\n#.............#\n#.............#\n###############", enemies:[{"x": 1,"y": 4,"kind": "patrol","clawSide": null,"dir": "right"}], goal:2, hint:"Краб-патруль ходит прямо." },
-  { id:'t4', ascii:"###############\n#......#..##..#\n#.####.#.O.#..#\n#.#..#.#...x**#\n#.#..#.#...#..#\n#.#..#.#...#..#\n#.#..#.#...#..#\n#.##@#.##..#..#\n#....#.....#.E#\n###############", enemies:[{"x": 1,"y": 8,"kind": "claw","clawSide": "right","dir": "up"}], goal:2, hint:"Краб с клешнёй поворачивает." }
-];
-
 let world, state='menu', canvas, ctx, lastTime=0, animTime=0, winTimer=0;
 const keys = {}; let lastDirKey = null;
 
@@ -184,15 +176,6 @@ const sceneManager = {
     world = parseLevel(ep.levels[i]);
     world.goal = Math.min(ep.levels[i].goal ?? world.totalJelly, world.totalJelly);
     state = 'playing';
-    sceneManager.resetWorldVisuals();
-  },
-
-  loadTutorialStep: (idx) => {
-    if (idx < 0 || idx >= TUTORIAL_LEVELS.length) { state = 'menu'; return; }
-    tutorialIndex = idx;
-    world = parseLevel(TUTORIAL_LEVELS[idx]);
-    world.goal = TUTORIAL_LEVELS[idx].goal;
-    state = 'tutorial';
     sceneManager.resetWorldVisuals();
   },
 
@@ -1541,8 +1524,6 @@ function updateHUD() {
   // Логика текста info
   if (state === 'menu') {
     el.textContent = '';
-  } else if (state === 'tutorial') {
-    el.textContent = `Обучение ${tutorialIndex + 1}/${TUTORIAL_LEVELS.length}: ${TUTORIAL_LEVELS[tutorialIndex].hint}`;
   } else if (state === 'finished') {
     el.textContent = 'Игра пройдена!';
   } else if (state === 'editor') {

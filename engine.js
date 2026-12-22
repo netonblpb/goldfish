@@ -165,17 +165,15 @@ function parseLevel(levelDef) {
                     t = '.';
                     break;
                 case 'P':
-                    t = '.';
                     portals.push({
-                        x: Number(p.x),
-                                 y: Number(p.y),
-                                 pairId: Number(p.pairId ?? 0),
-                                 btnId: Number(p.btnId ?? -1),
-                                 disabled: !!p.disabled,
-                                 isActive: !p.disabled
+                        x, y,
+                        pairId: 1,
+                        btnId: -1,
+                        disabled: false,
+                        isActive: true
                     });
+                    t = '.';
                     break;
-
                 default:
                     t = '.';
             }
@@ -215,12 +213,12 @@ function parseLevel(levelDef) {
             if (p.x >= 0 && p.x < w && p.y >= 0 && p.y < h) {
                 portals.push({
                     x: Number(p.x),
-                             y: Number(p.y),
-                             pairId: Number(p.pairId ?? 0),
-                             btnId: Number(p.btnId ?? -1),
-                             disabled: !!p.disabled,
-                             isActive: false,
-                             wasActiveAtStart: !p.disabled
+                    y: Number(p.y),
+                    pairId: Number(p.pairId ?? 0),
+                    btnId: Number(p.btnId ?? -1),
+                    disabled: !!p.disabled,
+                    isActive: false,
+                    wasActiveAtStart: !p.disabled
                 });
             }
         }

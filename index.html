@@ -135,7 +135,6 @@
 let EPISODES = [];
 let currentEpisodeIndex = 0;
 let levelIndex = 0;
-let tutorialIndex = -1;
 let wasInEditor = false;
 let world, state='menu', canvas, ctx, lastTime=0, animTime=0, winTimer=0;
 const keys = {}; let lastDirKey = null;
@@ -161,7 +160,7 @@ const sceneManager = {
   },
 
   startGame: () => {
-    tutorialIndex = -1; levelIndex = 0;
+    levelIndex = 0;
     if (EPISODES[0]?.levels?.length) sceneManager.loadMainLevel(0);
   },
 
@@ -195,24 +194,18 @@ const sceneManager = {
   },
 
   nextLevel: () => {
-    if (state==='menu') { sceneManager.startGame(); return; }
-    if (tutorialIndex>=0) sceneManager.loadTutorialStep(tutorialIndex+1);
-    else {
-      const ep = EPISODES[currentEpisodeIndex];
-      if (ep && levelIndex < ep.levels.length-1) sceneManager.loadMainLevel(levelIndex+1);
-      else state = 'finished';
-    }
+    if (state === 'menu') { sceneManager.startGame(); return; }
+    const ep = EPISODES[currentEpisodeIndex];
+    if (ep && levelIndex < ep.levels.length - 1) sceneManager.loadMainLevel(levelIndex + 1);
+    else state = 'finished';
   },
 
   prevLevel: () => {
-    if (tutorialIndex>0) sceneManager.loadTutorialStep(tutorialIndex-1);
-    else if (tutorialIndex===0) state='menu';
-    else if (levelIndex>0) sceneManager.loadMainLevel(levelIndex-1);
+    if (levelIndex > 0) sceneManager.loadMainLevel(levelIndex - 1);
   },
 
   restartLevel: () => {
-    if (tutorialIndex>=0) sceneManager.loadTutorialStep(tutorialIndex);
-    else sceneManager.loadMainLevel(levelIndex);
+    sceneManager.loadMainLevel(levelIndex);
   },
 
   openEditor: () => {
@@ -1067,8 +1060,6 @@ const editor = {
       document.getElementById('editor-ui').style.display = 'none';
       document.getElementById('hud').style.display = 'flex';
 
-      console.log('EDITOR TEST: Sent portals:', defPortals.length, 'Data:', defPortals);
-
     } catch (e) {
       console.error("Ошибка запуска теста:", e);
       alert("Не удалось запустить уровень: " + e.message);
@@ -1204,7 +1195,7 @@ function updateLogic(dt) {
   }
 
   // Движение игрока
-  if (p.moveT >= 1 && p.angleT >= 1 && (state === 'playing' || state === 'tutorial')) {
+  if (p.moveT >= 1 && p.angleT >= 1 && state === 'playing') {
     const dir = readHeldDirection();
     if (dir) {
       const res = tryMovePlayer(world, dir[0], dir[1], state);
@@ -1248,7 +1239,7 @@ function updateLogic(dt) {
       }
     }
     updateAngle(e, dt);
-    if (e.moveT >= 1 && e.angleT >= 1 && (state === 'playing' || state === 'tutorial')) {
+    if (e.moveT >= 1 && e.angleT >= 1 && state === 'playing') {
       stepEnemy(world, e);
     }
   });
@@ -1299,14 +1290,14 @@ function renderScene() {
       renderWorld(ctx, world, animTime, state);
   }
 
-  if(state === 'menu') {
-      drawMenuUI();
-  } else if (state === 'help') {
-      drawHelpScreen(); // Новая функция
-  } else if (state !== 'playing' && state !== 'tutorial') {
+if(state === 'menu') {
+    drawMenuUI();
+} else if (state === 'help') {
+    drawHelpScreen();
+} else if (state !== 'playing') {
     const stepDone = !world || !world.player || world.player.moveT >= 1;
     if (stepDone) drawGameOverlay();
-  }
+}
 
   updateHUD();
 }
@@ -1532,7 +1523,7 @@ function updateHUD() {
     el.textContent = ''; // Пусто в справке
   } else {
     const isTestMode = wasInEditor || document.getElementById('editor-ui').style.display === 'block';
-    if (isTestMode && (state === 'playing' || state === 'tutorial')) {
+    if (isTestMode && state === 'playing') {
       el.textContent = `[E] В редактор | [R] Рестарт | Медузы: ${world?.collected || 0}/${world?.goal || 0}`;
     } else {
       const ep = EPISODES[currentEpisodeIndex];
@@ -1601,7 +1592,7 @@ document.addEventListener('keydown', ev => {
     }
 
     // Движение игрока
-    if ((state === 'playing' || state === 'tutorial') && DIRMAP[ev.key]) {
+    if (state === 'playing' && DIRMAP[ev.key]) {
       ev.preventDefault();
       keys[ev.key] = true;
       lastDirKey = ev.key;
@@ -1622,7 +1613,7 @@ document.addEventListener('keydown', ev => {
   if (['[','х','Х'].includes(ev.key)) { sceneManager.prevLevel(); return; }
   if ([']','ъ','Ъ'].includes(ev.key)) { sceneManager.nextLevel(); return; }
 
-  if ((state === 'playing' || state === 'tutorial') && DIRMAP[ev.key]) {
+if (state === 'playing' && DIRMAP[ev.key]) {
     ev.preventDefault();
     keys[ev.key] = true;
     lastDirKey = ev.key;

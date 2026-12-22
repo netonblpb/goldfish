@@ -201,12 +201,8 @@ function parseLevel(levelDef) {
     });
 
     // === НОВОЕ: Обработка Порталов ===
-    const finalPortals = [];
-
     if (levelDef.portals && Array.isArray(levelDef.portals) && levelDef.portals.length > 0) {
-        console.log('PARSER: Overriding portals from JSON data. Count:', levelDef.portals.length);
 
-        // Очищаем массив, чтобы удалить заглушки из 'P'
         portals.length = 0;
 
         for (const p of levelDef.portals) {
@@ -222,10 +218,6 @@ function parseLevel(levelDef) {
                 });
             }
         }
-    }
-    // 2. Если JSON-порталов нет (или массив пуст), оставляем те, что нашли по символу 'P' в карте
-    else {
-        console.log('PARSER: Using ASCII portals (from symbol P). Count:', portals.length);
     }
 
     return {
@@ -441,7 +433,7 @@ function canStillReachGoal(world) {
 
 // ============ ДВИЖЕНИЕ И ВЗАИМОДЕЙСТВИЕ ============
 function tryMovePlayer(world, dx, dy, state) {
-    if (state !== 'playing' && state !== 'tutorial') return false;
+    if (state !== 'playing') return false;
 
     const p = world.player;
     const nx = p.x + dx, ny = p.y + dy;
@@ -536,10 +528,6 @@ function tryMovePlayer(world, dx, dy, state) {
     }
 
     updateButtonsAndDoors(world);
-
-    if (state === 'tutorial' && world.goal === 0 && !world.exit) {
-        return { moved: true, newState: 'won' };
-    }
 
     return { moved: true, newState: state };
 }

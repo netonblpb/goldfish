@@ -126,6 +126,13 @@
         ЛКМ — поставить<br>ПКМ — стереть<br><br>
         Выберите элемент в палитре слева.
       </div>
+
+      <textarea id="editor-json" readonly
+        style="width:100%; flex:1 1 50%; min-height:200px; background:#0e1620; color:#cde; border:1px solid #334; border-radius:4px; padding:8px; font-family:monospace; font-size:12px; resize:none; white-space:pre; overflow:auto; box-sizing:border-box;"
+        placeholder="Нажми «Сгенерировать JSON»…"></textarea>
+
+      <button class="big-btn" onclick="editor.generateJson()">📋 Сгенерировать JSON</button>
+    </div>
     </div>
   </div>
 </div>
@@ -165,7 +172,10 @@ const sceneManager = {
   },
 
   openLegend: () => {
-      state = 'help';
+    canvas.width = 800;
+    canvas.height = 600;
+    ctx.imageSmoothingEnabled = false;
+    state = 'help';
   },
 
   loadMainLevel: (i) => {
@@ -910,7 +920,36 @@ const editor = {
       this.ctx.fillText(y, this.RULER / 2, this.RULER + y * this.CELL + this.CELL / 2 + 3);
   },
 
+  validatePortals: function() {
+    if (!this.portals || this.portals.length === 0) return { ok: true, errors: [] };
+
+    const counts = {};
+    const errors = [];
+
+    for (const p of this.portals) {
+      const id = Number(p.pairId);
+      if (!id || isNaN(id)) {
+        errors.push(`Портал в (${p.x}, ${p.y}) имеет некорректный pairId`);
+        continue;
+      }
+      counts[id] = (counts[id] || 0) + 1;
+    }
+
+    for (const id in counts) {
+      if (counts[id] > 2) {
+        errors.push(`Пара ${id}: порталов ${counts[id]}, максимум 2`);
+      }
+    }
+
+    return { ok: errors.length === 0, errors };
+  },
+
   saveLevel: function() {
+    const v = this.validatePortals();
+    if (!v.ok) {
+      alert("Ошибка порталов:\n" + v.errors.join("\n"));
+      return;
+    }
     let ascii = "";
     for (let y = 0; y < this.H; y++) ascii += this.grid[y].join('') + "\n";
 
@@ -1016,7 +1055,43 @@ const editor = {
     input.value = '';
   },
 
+  generateJson: function() {
+    const v = this.validatePortals();
+    if (!v.ok) {
+      alert("Ошибка порталов:\n" + v.errors.join("\n"));
+      return;
+    }
+    let ascii = "";
+    for (let y = 0; y < this.H; y++) ascii += this.grid[y].join('') + "\n";
+
+    let jellyfishCount = 0;
+    for (let y = 0; y < this.H; y++)
+      for (let x = 0; x < this.W; x++)
+        if (this.grid[y][x] === '*') jellyfishCount++;
+
+    const data = {
+      ascii: ascii.trim(),
+      enemies: JSON.parse(JSON.stringify(this.enemies)),
+      buttons: this.buttons.map(b => ({ ...b, doorId: Number(b.doorId ?? 0) })),
+      doors: this.doors.map(d => ({ ...d, doorId: Number(d.doorId ?? 0), open: !!d.open })),
+      portals: JSON.parse(JSON.stringify(this.portals)),
+      goal: jellyfishCount
+    };
+
+    const out = document.getElementById('editor-json');
+    if (out) {
+      out.value = JSON.stringify(data, null, 2);
+      out.select();
+    }
+  },
+
   testLevel: function() {
+        // --- Валидация порталов ---
+    const v = this.validatePortals();
+    if (!v.ok) {
+      alert("Ошибка порталов:\n" + v.errors.join("\n"));
+      return;
+    }
     let hasPlayer = false;
     for (let y = 0; y < this.H; y++)
       for (let x = 0; x < this.W; x++)
@@ -1390,7 +1465,7 @@ function drawMenuUI() {
 
 function drawHelpScreen() {
     const LEGEND_WIDTH = 600;
-    const LEGEND_HEIGHT = 520;
+    const LEGEND_HEIGHT = 640;
 
     const cw = canvas.width;
     const ch = canvas.height;
@@ -1421,7 +1496,10 @@ function drawHelpScreen() {
         { spr: 'bomb',        name: 'Мина', desc: 'Взрывается при контакте.' },
         { spr: 'bigBomb1',    name: 'Большая мина', desc: 'Взрыв радиуса 2 клетки.' },
         { spr: 'exit',        name: 'Выход', desc: 'Открывается после сбора целей.' },
-        { spr: 'crab',        name: 'Краб', desc: 'Враг. Патрулирует территорию.' }
+        { spr: 'crab',        name: 'Краб', desc: 'Враг. Патрулирует территорию.' },
+        { spr: 'button',      name: 'Кнопка', desc: 'Активируется камнем.' },
+        { spr: 'doorClosed',  name: 'Дверь', desc: 'Открывается кнопкой.' },
+        { spr: 'portal',      name: 'Телепорт', desc: 'Активируется кнопкой.' }
     ];
 
     let yStart = my + 100;
@@ -1612,7 +1690,13 @@ document.addEventListener('keydown', ev => {
     return;
   }
 
-  if (['m','M','ь','Ь'].includes(ev.key)) { state = 'menu'; return; }
+  if (['m','M','ь','Ь'].includes(ev.key)) {
+    canvas.width = 640;
+    canvas.height = 480;
+    ctx.imageSmoothingEnabled = false;
+    state = 'menu';
+    return;
+  }
   if (['r','R','к','К'].includes(ev.key)) { sceneManager.restartLevel(); return; }
   if (['[','х','Х'].includes(ev.key)) { sceneManager.prevLevel(); return; }
   if ([']','ъ','Ъ'].includes(ev.key)) { sceneManager.nextLevel(); return; }

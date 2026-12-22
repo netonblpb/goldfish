@@ -105,7 +105,6 @@ function setTargetAngle(obj, dir, facing, turnDir) {
     obj.angleStart = obj.angle;
     obj.angleTargetDelta = delta;
     obj.angleT = 0;
-    // ⚠️ Поворот любой величины длится одинаково — нет двойной паузы на 180°
     obj.angleDur = TURN_ANIM_DUR;
 }
 function initAngle(obj, dir, facing) {
@@ -206,7 +205,7 @@ function parseLevel(levelDef) {
         return { x: d.x, y: d.y, doorId: d.doorId, initialState: init, open: init, broken: false };
     });
 
-    // === НОВОЕ: Обработка Порталов ===
+    // Обработка Порталов
     if (levelDef.portals && Array.isArray(levelDef.portals) && levelDef.portals.length > 0) {
 
         portals.length = 0;
@@ -245,13 +244,12 @@ function initVisual(obj) {
 
 // ============ ЛОГИКА МИРА ============
 function updateButtonsAndDoors(world) {
-    // Проверяем наличие мира и хотя бы одного типа объектов
     if (!world) return;
     if (!world.buttons && !world.doors && !world.portals) return;
 
     const activeDoorIds = new Set();
 
-    // Обработка кнопок (для дверей и порталов)
+    // Обработка кнопок
     if (world.buttons) {
         world.buttons.forEach(b => {
             const hasStone = world.stones.some(s => s.x === b.x && s.y === b.y);
@@ -260,7 +258,7 @@ function updateButtonsAndDoors(world) {
         });
     }
 
-    // Обработка дверей (если они есть)
+    // Обработка дверей
     if (world.doors) {
         world.doors.forEach(d => {
             if (d.broken) return;
@@ -374,10 +372,8 @@ function updateTpAnim(obj, dt, world) {
     if (obj.tpAnimT >= 1) {
         if (obj.tpAnimPhase === 'in') {
             if (obj.tpAnimReverse) {
-                // Разворот на 180° и выброс из того же портала
                 if (obj.dir !== undefined) obj.dir = (obj.dir + 2) % 4;
 
-                // Визуальный разворот
                 if (world && obj === world.player) {
                     setTargetAngle(obj, obj.dir, FISH_SPRITE_FACING, 0);
                 } else if (obj.kind) {
@@ -390,7 +386,6 @@ function updateTpAnim(obj, dt, world) {
                 obj.tpAnimPhase = 'out';
                 obj.tpAnimT = 0;
             } else if (obj.tpAnimTarget) {
-                // Перенос в парный портал
                 obj.x = obj.tpAnimTarget.x;
                 obj.y = obj.tpAnimTarget.y;
                 obj.fromX = obj.x; obj.fromY = obj.y;
@@ -402,7 +397,6 @@ function updateTpAnim(obj, dt, world) {
                 obj.tpAnimT = 0;
             }
         } else {
-            // Фаза 'out' завершена
             obj.tpAnimPhase = null;
             obj.tpAnimT = 0;
             obj.tpAnimTarget = null;
@@ -431,10 +425,10 @@ function canPlayerEnter(world, x, y) {
     const exit = world.exit;
 
     // 2. Стандартные препятствия
-    if (t === '#' || t === '~') return false; // Стены и водоросли
-    if (isClosedDoorAt(world, x, y)) return false; // Закрытая дверь
-    if (stoneAt(world, x, y)) return false; // Камень (его нельзя пройти, только толкнуть)
-    if (enemyAt(world, x, y)) return false; // Враг
+    if (t === '#' || t === '~') return false;
+    if (isClosedDoorAt(world, x, y)) return false;
+    if (stoneAt(world, x, y)) return false;
+    if (enemyAt(world, x, y)) return false;
 
     return true;
 }
@@ -485,8 +479,6 @@ function tryMovePlayer(world, dx, dy, state) {
         if (!canPlayerEnterIgnoringStone(world, nx, ny)) return false;
         const stoneTargetX = nx + dx;
         const stoneTargetY = ny + dy;
-
-        // Нельзя толкать камень на медузу
         const jellyKey = stoneTargetX + ',' + stoneTargetY;
         if (world.jellyfish.has(jellyKey)) {
             return false;
@@ -515,7 +507,6 @@ function tryMovePlayer(world, dx, dy, state) {
         SoundEngine.play('water_step', 0.3);
 
     } else {
-        // Нет камня (или он уже улетел) — обычная проверка проходимости
         if (!canPlayerEnter(world, nx, ny)) return false;
 
         p.fromX = p.x; p.fromY = p.y;
@@ -526,17 +517,16 @@ function tryMovePlayer(world, dx, dy, state) {
         SoundEngine.play('water_step', 0.3);
     }
 
-    // --- 3. Рыбка вошла в клетку активного портала — пробуем телепорт ---
+    // 3. Рыбка вошла в клетку активного портала — пробуем телепорт
     if (portal && portal.isActive && p.x === nx && p.y === ny && !p.tpLock) {
         p.portalEntryDx = dx;
         p.portalEntryDy = dy;
         doTeleport(world, p, portal);
-        //setTargetAngle(p, p.dir, FISH_SPRITE_FACING, 0);
     } else {
-        p.tpLock = false; // обычный шаг — сброс флага
+        p.tpLock = false;
     }
 
-    // --- 4. Общие проверки: мины, медузы, выход ---
+    // 4. Общие проверки: мины, медузы, выход
     const m = mineAt(world, p.x, p.y);
     if (m) {
         explode(world, m, state);
@@ -624,7 +614,6 @@ function finishEnemyMove(world, e, state) {
     if (portal && portal.isActive && !e.tpLock) {
         doTeleport(world, e, portal);
 
-        // Если краб переносится на клетку игрока — убить сразу
         if (e.tpAnimTarget && isPlayerAt(world, e.tpAnimTarget.x, e.tpAnimTarget.y)) {
             return 'dead';
         }
@@ -648,7 +637,7 @@ function finishEnemyMove(world, e, state) {
 }
 
 function explode(world, mine, state) {
-    if (mine.exploded) return; // Уже взорвана
+    if (mine.exploded) return;
 
     mine.exploded = true;
     world.mines = world.mines.filter(m => m !== mine);
@@ -662,7 +651,7 @@ function explode(world, mine, state) {
             const x = mine.x + dx, y = mine.y + dy;
             if (!inBounds(world, x, y)) continue;
 
-            // === ПРОВЕРКА ИГРОКА ===
+            // ПРОВЕРКА ИГРОКА
             if (world.player.x === x && world.player.y === y) {
                 world.player.alive = false;
             }
@@ -755,30 +744,25 @@ function pickJellySprite(animTime) {
     return name;
 }
 function getJellyScale(animTime, x, y) {
-    // Смещение фазы по координатам, чтобы медузы на поле не пульсировали синхронно как солдаты
     const offset = (x + y) * 0.5;
     const wave = Math.sin((animTime + offset) * JELLY_PULSE_SPEED);
-
-    // Преобразуем волну [-1..1] в масштаб [MIN..MAX]
     return JELLY_SCALE_MIN + (wave + 1) / 2 * (JELLY_SCALE_MAX - JELLY_SCALE_MIN);
 }
 function pickBigBombSprite() {
-    // Всегда возвращаем первый кадр. Анимация убрана.
     return 'bigBomb1';
 }
 function getMineTiltAngle(animTime, x, y) {
-    const offset = (x + y) * 0.7; // Смещение фазы для разных мин
+    const offset = (x + y) * 0.7;
     return Math.sin((animTime + offset) * MINE_WOBBLE_SPEED) * MINE_TILT_MAX;
 }
 
 function pickFishFrame(obj, animTime) {
-    // покой рыбки
+
     if (obj.moveT >= 1) {
         const idlePhase = Math.floor(animTime / 0.6) % 2;
         return idlePhase === 0 ? 'fishLeft' : 'fishRight';
     }
 
-    // движение рыбки
     const swimPhase = Math.floor(animTime / 0.15) % 2;
     return swimPhase === 0 ? 'fishLeft' : 'fishRight';
 }
@@ -789,10 +773,10 @@ function getCrabTiltAngle(enemy, animTime) {
     const intensity = Math.sin(enemy.moveT * Math.PI);
     let direction = 0;
 
-    if (enemy.dir === 1) direction = 1;   // право
-    else if (enemy.dir === 3) direction = -1; // лево
-    else if (enemy.dir === 2) direction = 1;  // вниз
-    else if (enemy.dir === 0) direction = -1; // вверх
+    if (enemy.dir === 1) direction = 1;
+    else if (enemy.dir === 3) direction = -1;
+    else if (enemy.dir === 2) direction = 1;
+    else if (enemy.dir === 0) direction = -1;
 
     return intensity * CRAB_TILT_MAX * direction;
 }
@@ -876,7 +860,6 @@ function renderWorld(ctx, world, animTime, state) {
                     ctx.drawImage(img, -TILE/2, -TILE/2, TILE, TILE);
                     ctx.restore();
                 } else {
-                    // Заглушка, если спрайт не загрузился
                     drawAgent(ctx, cx, cy, TILE*0.26 * scale, COLOR_JELLY_FB);
                 }
             }
@@ -893,7 +876,7 @@ function renderWorld(ctx, world, animTime, state) {
         drawSprite(ctx, spr, d.x, d.y, 0, color, TILE*0.45);
     }
 
-    // === ОТРИСОВКА ПОРТАЛОВ (Заглушка для дебага) ===
+    // ОТРИСОВКА ПОРТАЛОВ
     if (world.portals && world.portals.length > 0) {
         const time = performance.now() / 1000;
 
@@ -911,12 +894,10 @@ function renderWorld(ctx, world, animTime, state) {
         });
     }
 
-    // === ОТРИСОВКА ВЫХОДА ===
+    // ОТРИСОВКА ВЫХОДА
     if (world.exit && world.exit.active) {
         const ex = world.exit;
         let sprName = 'exit';
-
-        // Если нет своего спрайта, берем открытую дверь
         if (!SPRITES[sprName]) {
             sprName = 'doorOpen';
         }
@@ -928,10 +909,8 @@ function renderWorld(ctx, world, animTime, state) {
         const tilt = getMineTiltAngle(animTime, m.x, m.y);
 
         if (m.radius === 1) {
-            // Большая мина
             drawSprite(ctx, pickBigBombSprite(), m.x, m.y, tilt, COLOR_MINE, TILE*0.4);
         } else {
-            // Малая мина
             drawSprite(ctx, 'bomb', m.x, m.y, tilt, COLOR_MINE, TILE*0.3);
         }
     }

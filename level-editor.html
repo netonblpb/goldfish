@@ -511,7 +511,7 @@ function newBoard() {
   enemies = [];
   buttons = [];
   doors = [];
-  portals = []; // <-- ОЧИСТКА
+  portals = [];
 
   resizeBoard();
   drawBoard();
@@ -606,7 +606,7 @@ function drawBoard() {
     ctx.fillText(String(d.doorId), px + CELL/2, py + CELL/2);
   }
 
-  // === ОТРИСОВКА ПОРТАЛОВ (НИЖНИЙ ИНСТРУМЕНТ) ===
+  // ОТРИСОВКА ПОРТАЛОВ
   for (const p of portals) {
     const px = RULER + p.x * CELL;
     const py = RULER + p.y * CELL;
@@ -654,7 +654,7 @@ function drawBoard() {
     ctx.fillText(`B:${p.btnId}`, px + CELL/2, py + CELL - 12);
   }
 
-  // Кнопки — спрайт ракушки (или fallback-кружок)
+  // Кнопки — спрайт ракушки
   for (const b of buttons) {
     const px = RULER + b.x * CELL, py = RULER + b.y * CELL;
     const spr = SPRITES['button'];
@@ -672,7 +672,7 @@ function drawBoard() {
       ctx.lineWidth = 1.5;
       ctx.stroke();
     }
-    // метка id (поверх — чтобы видеть, к какой двери привязана)
+    // метка id
     ctx.fillStyle = '#fff';
     ctx.font = 'bold 11px monospace';
     ctx.textAlign = 'center';
@@ -756,14 +756,11 @@ function paintAt(ev) {
   const c = cellFromEvent(ev);
   if (!c) return;
 
-  // ПКМ — просто стираем клетку в пол
   if (eraseMode) {
     clearCell(c.x, c.y);
     drawBoard();
     return;
   }
-
-  // ЛКМ — очищаем клетку и ставим новое
   clearCell(c.x, c.y);
 
   if (currentCrab !== null) {
@@ -774,7 +771,7 @@ function paintAt(ev) {
   } else if (currentElem === 'door') {
     doors.push({ x: c.x, y: c.y, doorId: doorDoorId, open: doorOpenState });
   }
-  // === НОВОЕ: Установка Портала ===
+  // Установка Портала
   else if (currentElem === 'portal') {
     portals.push({
       x: c.x,
@@ -838,7 +835,7 @@ function generate() {
   }
   doorsCode += '  ],';
 
- // --- Сборка порталов (из массива portals) ---
+ // --- Сборка порталов ---
   let portalsCode = '  portals: [\n';
   if (portals.length === 0) portalsCode += '    // (нет порталов)\n';
   else for (const p of portals) {

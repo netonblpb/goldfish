@@ -6,12 +6,9 @@
 <link rel="icon" type="image/x-icon" href="./favicon.ico?v=1">
 <style>
   body { margin:0; background:#1b2430; color:#dde; font-family:monospace; overflow:hidden; }
-
-  /* Скрываем HUD полностью, если у родителя есть класс hide-hud */
   body.hide-hud #hud { display: none !important; }
 
-  /* Показываем HUD только когда нужно (по умолчанию он flex) */
-  #hud { display: flex; /* ... остальные твои стили ... */ }
+  #hud { display: flex; }
 
   /* === ИГРА === */
   #game-container { display:flex; flex-direction:column; align-items:center; width:100%; height:100vh; justify-content:center; }
@@ -81,10 +78,7 @@
 <div id="game-container">
   <canvas id="cv"></canvas>
   <div id="hud">
-    <!-- Кнопка звука видна ВСЕГДА -->
     <button onclick="toggleSoundUI()" id="btn-sound">🔊 Звук</button>
-
-    <!-- Эти кнопки будем скрывать/показывать динамически -->
     <button id="btn-prev" onclick="sceneManager.prevLevel()" tabindex="-1">◀ Пред.</button>
     <span id="info"></span>
     <button id="btn-next" onclick="sceneManager.nextLevel()" tabindex="-1">След. ▶</button>
@@ -100,14 +94,10 @@
     <div id="editor-center">
       <div id="editor-toolbar">
         <button class="big-btn" onclick="sceneManager.exitEditor()">❌ Выход</button>
-
-        <!-- Добавлены четкие метки Ширина и Высота -->
         <label for="ed-w" style="color:#9cf; font-size:12px;">Ширина:</label>
         <input type="number" id="ed-w" value="15" min="5" max="25" style="width: 50px;">
-
         <label for="ed-h" style="color:#9cf; font-size:12px; margin-left: 10px;">Высота:</label>
         <input type="number" id="ed-h" value="10" min="5" max="25" style="width: 50px;">
-
         <button class="big-btn" onclick="editor.resizeGrid()">Применить</button>
         <button class="big-btn" onclick="editor.newLevel()">📄 Новый</button>
         <button class="big-btn" onclick="document.getElementById('load-input').click()">📂 Загрузить</button>
@@ -146,7 +136,6 @@ let wasInEditor = false;
 let world, state='menu', canvas, ctx, lastTime=0, animTime=0, winTimer=0;
 const keys = {}; let lastDirKey = null;
 
-// ============ МЕНЕДЖЕР СЦЕН ============
 // ============ МЕНЕДЖЕР СЦЕН ============
 const sceneManager = {
   init: async () => {
@@ -234,21 +223,15 @@ const sceneManager = {
   }
 };
 
-// ✅ СОЗДАЙ ОТДЕЛЬНУЮ ФУНКЦИЮ ДЛЯ ЛОГИКИ КЛИКА (чтобы не засорять init)
 function handleMenuClick(e) {
     if (state !== 'menu') return;
 
     const rect = canvas.getBoundingClientRect();
-
-    // Расчет масштаба (важно, если CSS растягивает канвас)
     const scaleX = canvas.width / rect.width;
     const scaleY = canvas.height / rect.height;
-
-    // Переводим координаты курсора из экранных в внутренние координаты канваса
     const mouseX = (e.clientX - rect.left) * scaleX;
     const mouseY = (e.clientY - rect.top) * scaleY;
 
-    // Ищем кнопку, в которую попали
     for (const btn of MENU_BUTTONS) {
         if (mouseX >= btn.x && mouseX <= btn.x + btn.w &&
             mouseY >= btn.y && mouseY <= btn.y + btn.h) {
@@ -257,7 +240,7 @@ function handleMenuClick(e) {
             else if (btn.action === 'help') sceneManager.openLegend();
             else if (btn.action === 'editor') sceneManager.openEditor();
 
-            break; // Нашли одну, выходим
+            break;
         }
     }
 }
@@ -267,7 +250,6 @@ const editor = {
   W:15, H:10, grid:[], enemies:[], buttons:[], doors:[], portals:[],
   currentTile:'#', currentCrab:null, currentElem:null,
   crabDir:'up', buttonId:1, doorId:1, doorOpen:false,
-    // === НОВЫЕ СВОЙСТВА ДЛЯ ПОРТАЛОВ ===
   portalPairId: 1,
   portalBtnId: -1,
   portalDisabled: false,
@@ -280,7 +262,6 @@ const editor = {
     this.ctx = this.canvas.getContext('2d');
     this.newLevel();
 
-    // Гарантируем, что DOM готов перед сборкой палитры
     requestAnimationFrame(() => this.buildPalette());
 
     this.canvas.addEventListener('mousedown', e => {
@@ -301,8 +282,6 @@ const editor = {
   buildPalette: function() {
     const pal = document.getElementById('palette');
     if (!pal) return console.error('#palette not found');
-
-    // Полная очистка перед пересборкой
     pal.innerHTML = '';
 
     // === 1. ТАЙЛЫ ===
@@ -322,22 +301,16 @@ const editor = {
     tiles.forEach(t => {
       const btn = document.createElement('button');
       btn.className = 'tile-btn' + (this.currentTile===t.ch && !this.currentCrab && !this.currentElem ? ' active' : '');
-
-      // Создаем Canvas для миниатюры
       const sw = document.createElement('canvas');
       sw.className='tile-swatch'; sw.width=16; sw.height=16;
       const c = sw.getContext('2d');
-
-      // Фон миниатюры
       c.fillStyle='#16202a'; c.fillRect(0,0,16,16);
 
-      // Рисуем спрайт ИЛИ заглушку
       const img = t.sprite ? SPRITES[t.sprite] : null;
       if (img && img.complete && img.naturalWidth > 0) {
         const s = Math.min(16/img.width, 16/img.height);
         c.drawImage(img, (16-img.width*s)/2, (16-img.height*s)/2, img.width*s, img.height*s);
       } else {
-        // Цветная заглушка, если спрайта нет или он не загрузился
         const colors = {' ': '#000000','#':'#2a4a55','.':'#1a7a8a','@':'#ffd24a','*':'#4fd1ff','~':'#3fbf5f','O':'#8a7a5a','x':'#e04a4a','X':'#ff8a3a'};
         c.fillStyle = colors[t.ch] || '#445';
         c.fillRect(2,2,12,12);
@@ -405,14 +378,12 @@ const editor = {
 
       dirSelect.onchange = () => {
         this.crabDir = dirSelect.value;
-        // Если сейчас выбран не этот тип краба — выбираем его
         if (this.currentCrab !== key) {
           this.currentCrab = key;
           this.currentElem = null;
           this.buildPalette();
           return;
         }
-        // Если уже выбран этот краб, просто обновляем палитру
         this.buildPalette();
       };
       dirSelect.onclick = (ev) => ev.stopPropagation();
@@ -473,16 +444,14 @@ const editor = {
         const val = parseInt(idSelect.value);
         if (type === 'button') {
           this.buttonId = val;
-          // Если сейчас выбран не инструмент кнопки — выбираем его
           if (this.currentElem !== 'button') {
             this.currentElem = 'button';
             this.currentCrab = null;
-            this.buildPalette(); // Перерисовываем палитру, чтобы обновить активный класс
-            return; // Выходим, чтобы не дублировать логику ниже
+            this.buildPalette();
+            return;
           }
         } else {
           this.doorId = val;
-          // Если сейчас выбран не инструмент двери — выбираем его
           if (this.currentElem !== 'door') {
             this.currentElem = 'door';
             this.currentCrab = null;
@@ -490,7 +459,6 @@ const editor = {
             return;
           }
         }
-        // Если инструмент уже выбран, просто перерисовываем палитру (чтобы обновить галочки/селекторы)
         this.buildPalette();
       };
 
@@ -512,7 +480,6 @@ const editor = {
         cb.style.margin = '0';
         cb.onchange = () => {
           this.doorOpen = cb.checked;
-        // Если вдруг инструмент не дверь (хотя это маловероятно), переключаем
           if (this.currentElem !== 'door') {
             this.currentElem = 'door';
             this.currentCrab = null;
@@ -549,7 +516,6 @@ const editor = {
     createElemBtn('button', 'button');
     createElemBtn('door', 'doorClosed');
 
-    // === 4. ПОРТАЛ (в разделе Элементы) ===
     {
       const btn = document.createElement('button');
       btn.className = 'tile-btn' + (this.currentElem === 'portal' ? ' active' : '');
@@ -692,13 +658,11 @@ const editor = {
     if (!c) return;
 
     // === ОЧИСТКА КЛЕТКИ ОТ ВСЕХ ОБЪЕКТОВ ===
-    this.grid[c.y][c.x] = '.'; // Сбрасываем тайл карты
-
-    // Удаляем объекты из отдельных списков, если они были в этой клетке
+    this.grid[c.y][c.x] = '.';
     this.enemies = this.enemies.filter(en => en.x !== c.x || en.y !== c.y);
     this.buttons = this.buttons.filter(b => b.x !== c.x || b.y !== c.y);
     this.doors   = this.doors.filter(d => d.x !== c.x || d.y !== c.y);
-    this.portals = this.portals.filter(p => p.x !== c.x || p.y !== c.y); // <-- НОВОЕ: Чистим порталы
+    this.portals = this.portals.filter(p => p.x !== c.x || p.y !== c.y);
 
     if (this.eraseMode) {
       this.draw();
@@ -721,7 +685,7 @@ const editor = {
     else if (this.currentElem === 'door') {
       this.doors.push({ x: c.x, y: c.y, doorId: this.doorId, open: this.doorOpen });
     }
-    // === 4. НОВОЕ: Установка Портала ===
+    // 4. Установка Портала
     else if (this.currentElem === 'portal') {
       this.portals.push({
         x: c.x,
@@ -766,7 +730,6 @@ const editor = {
           this.ctx.fillStyle = '#1a7a8a';
           this.ctx.fillRect(px, py, this.CELL, this.CELL);
         }
-        // Если ch === ' ', мы ничего не рисуем, и там остается общий фон #16202a
 
         // Отрисовка спрайтов тайлов
         const sprMap = {
@@ -787,8 +750,8 @@ const editor = {
             img.height * s
           );
         } else if (ch === 'E') {
-          // === НОВОЕ: Заглушка для выхода, если спрайт не найден ===
-          this.ctx.fillStyle = '#c46a2a'; // Коричневый цвет двери
+          // Заглушка для выхода, если спрайт не найден ===
+          this.ctx.fillStyle = '#c46a2a';
           this.ctx.fillRect(px + 2, py + 2, this.CELL - 4, this.CELL - 4);
 
           this.ctx.fillStyle = '#fff';
@@ -859,12 +822,8 @@ const editor = {
     this.portals.forEach(p => {
       const px = this.RULER + p.x * this.CELL;
       const py = this.RULER + p.y * this.CELL;
-
-      // фон клетки
       this.ctx.fillStyle = '#1a7a8a';
       this.ctx.fillRect(px, py, this.CELL, this.CELL);
-
-      // спрайт или заглушка
       const img = SPRITES['portal'];
       if (img && img.complete && img.naturalWidth > 0) {
         const s = Math.min(this.CELL / img.width, this.CELL / img.height);
@@ -981,7 +940,6 @@ const editor = {
     document.getElementById('ed-w').value = nW;
     document.getElementById('ed-h').value = nH;
 
-    // Полностью обнуляем всё под новые размеры
     this.W = nW;
     this.H = nH;
     this.grid = Array.from({length: nH}, (_, y) =>
@@ -990,7 +948,6 @@ const editor = {
       )
     );
 
-    // Очищаем все элементы, так как они могут оказаться вне новых границ
     this.enemies = [];
     this.buttons = [];
     this.doors = [];
@@ -1043,7 +1000,6 @@ const editor = {
         document.getElementById('ed-w').value = W;
         document.getElementById('ed-h').value = H;
 
-        // ⚠️ КРИТИЧЕСКИ ВАЖНО: Сбрасываем флаг перед новой сессией теста
         wasInEditor = false;
 
         this.draw();
@@ -1120,7 +1076,7 @@ const editor = {
       enemies: JSON.parse(JSON.stringify(this.enemies)),
       buttons: JSON.parse(JSON.stringify(this.buttons)),
       doors: JSON.parse(JSON.stringify(this.doors)),
-      portals: defPortals, // <-- ПЕРЕДАЕМ НАСТРОЕННЫЕ ПОРТАЛЫ
+      portals: defPortals,
       goal: jellyfishCount
     };
 
@@ -1199,7 +1155,7 @@ function updateLogic(dt) {
 
   // Обработка состояния победы (таймер ожидания)
   if (state === 'won' && winTimer > 0) {
-    if (p.moveT < 1) return; // Ждем окончания анимации движения
+    if (p.moveT < 1) return;
     winTimer -= dt;
     if (winTimer <= 0) {
       if (wasInEditor) {
@@ -1232,7 +1188,6 @@ function updateLogic(dt) {
     return;
   }
 
-  // Обновление кнопок и дверей
   updateButtonsAndDoors(world);
 
   // === ПРОВЕРКА АКТИВАЦИИ ВЫХОДА ===
@@ -1242,7 +1197,6 @@ function updateLogic(dt) {
       world.exit.justOpened = true;
       SoundEngine.play('exit', 0.7);
 
-      // Удаляем камень, если он лежал на месте выхода ДО его открытия
       const ex = world.exit;
       const stoneIdx = world.stones.findIndex(s => s.x === ex.x && s.y === ex.y);
       if (stoneIdx !== -1) {
@@ -1251,7 +1205,7 @@ function updateLogic(dt) {
     }
   }
 
-  // === НОВОЕ: Удаление камней, заехавших на уже открытый выход ===
+  //Удаление камней, заехавших на уже открытый выход
   if (world.exit && world.exit.active) {
       const ex = world.exit;
 
@@ -1262,13 +1216,9 @@ function updateLogic(dt) {
           if (isOnExit && isMoving) {
               return true;
           }
-
-          // Если камень на выходе И он остановился -> УДАЛЯЕМ его
           if (isOnExit && !isMoving) {
               return false;
           }
-
-          // Во всех остальных случаях (не на выходе) -> оставляем
           return true;
       });
   }
@@ -1327,10 +1277,6 @@ function updateLogic(dt) {
   world.effects.forEach(fx => fx.t += dt / fx.dur);
   world.effects = world.effects.filter(fx => fx.t < 1);
 
-  // Эффекты и мины
-  world.effects.forEach(fx => fx.t += dt / fx.dur);
-  world.effects = world.effects.filter(fx => fx.t < 1);
-
   // === ОБРАБОТКА ЦЕПНЫХ ВЗРЫВОВ ===
   const explodingMines = world.mines.filter(m => m.pendingExplode && !m.exploded && animTime >= m.explodeAt);
 
@@ -1345,7 +1291,7 @@ function updateLogic(dt) {
           if (wasAliveBefore && !world.player.alive) {
               playerDiedInChain = true;
           }
-      }); // <-- Конец forEach
+      });
 
       if (playerDiedInChain) {
           state = 'dead';
@@ -1364,7 +1310,6 @@ function lerp(a,b,t){return a+(b-a)*t;}
 function renderScene() {
   ctx.fillStyle='#1b2430'; ctx.fillRect(0,0,canvas.width,canvas.height);
 
-  // Рисуем мир только если он существует и мы не в меню/help/editor
   if(world && state !== 'menu' && state !== 'help' && state !== 'editor') {
       renderWorld(ctx, world, animTime, state);
   }
@@ -1381,7 +1326,7 @@ if(state === 'menu') {
   updateHUD();
 }
 
-let MENU_BUTTONS = []; // Глобальный массив для хранения зон кнопок
+let MENU_BUTTONS = [];
 
 function drawMenuUI() {
     const size = 480;
@@ -1423,8 +1368,8 @@ function drawMenuUI() {
     ctx.shadowOffsetX = 0;
     ctx.shadowOffsetY = 0;
 
-    // 4. Кнопки (Простое расположение снизу вверх от центра)
-    MENU_BUTTONS = []; // Очистка
+    // 4. Кнопки
+    MENU_BUTTONS = [];
 
     const btnW = 200;
     const btnH = 50;
@@ -1437,14 +1382,13 @@ function drawMenuUI() {
         { label: 'РЕДАКТОР', action: 'editor' }
     ];
 
-    // Стартовая позиция первой кнопки (чуть ниже середины квадрата)
+    // Стартовая позиция первой кнопки
     let currentY = my + size / 2 - 20;
 
     buttonsData.forEach((btn, i) => {
         const bx = centerX - btnW / 2;
         const by = currentY + i * (btnH + gap);
 
-        // Сохраняем точные координаты
         MENU_BUTTONS.push({ x: bx, y: by, w: btnW, h: btnH, action: btn.action });
 
         // Рисуем кнопку
@@ -1473,9 +1417,7 @@ function drawHelpScreen() {
     const mx = Math.floor((cw - LEGEND_WIDTH) / 2);
     const my = Math.floor((ch - LEGEND_HEIGHT) / 2);
 
-    // 1. ЕДИНСТВЕННЫЙ СЛОЙ ФОНА: Общее затемнение всего канваса
-    // Никаких отдельных fillRect для окна легенды!
-    ctx.fillStyle = 'rgba(10, 15, 20, 0.98)'; // Почти непрозрачный черный
+    ctx.fillStyle = 'rgba(10, 15, 20, 0.98)';
     ctx.fillRect(0, 0, cw, ch);
 
     // === ЗАГОЛОВОК ===
@@ -1572,7 +1514,6 @@ function drawGameOverlay() {
     ctx.font = '16px monospace';
     let hint = '';
 
-    // Проверяем видимость редактора напрямую вместо флага
     const isTestMode = document.getElementById('editor-ui').style.display === 'block' || wasInEditor;
 
     if (isTestMode) {
@@ -1615,23 +1556,19 @@ function updateHUD() {
     }
   }
 
-  // Управление видимостью элементов
   // Скрываем навигацию и инфо в Меню, Редакторе и Help
   if (state === 'menu' || state === 'editor' || state === 'help') {
     if(btnPrev) btnPrev.style.display = 'none';
     if(btnNext) btnNext.style.display = 'none';
     if(btnRestart) btnRestart.style.display = 'none';
-    if(el) el.style.display = 'none'; // Полностью убираем span из потока
-
-    // Гарантируем, что контейнер HUD виден (для кнопки звука), но внутри пусто кроме звука
+    if(el) el.style.display = 'none';
     if(hudContainer) hudContainer.style.display = 'flex';
   }
-  // Показываем всё остальное время
   else {
     if(btnPrev) btnPrev.style.display = 'inline-block';
     if(btnNext) btnNext.style.display = 'inline-block';
     if(btnRestart) btnRestart.style.display = 'inline-block';
-    if(el) el.style.display = 'inline-block'; // Возвращаем span
+    if(el) el.style.display = 'inline-block';
     if(hudContainer) hudContainer.style.display = 'flex';
   }
 }
@@ -1647,16 +1584,15 @@ const DIRMAP={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],
   w:[0,-1],s:[0,1],a:[-1,0],d:[1,0],ц:[0,-1],ы:[0,1],ф:[-1,0],в:[1,0]};
 
 document.addEventListener('keydown', ev => {
-  // ⚠️ АБСОЛЮТНЫЙ ПРИОРИТЕТ: ТЕСТОВЫЙ РЕЖИМ
+
   if (wasInEditor) {
-    // E — возврат в редактор (работает в ЛЮБОМ состоянии теста)
     if (['e','E','у','У'].includes(ev.key)) {
       state = 'editor';
       document.getElementById('editor-ui').style.display = 'block';
       document.getElementById('hud').style.display = 'none';
       editor.draw();
       wasInEditor = false;
-      return; // Немедленный выход
+      return;
     }
 
     if (state === 'help') {
@@ -1664,22 +1600,20 @@ document.addEventListener('keydown', ev => {
         state = 'menu';
         return;
     }
-    return; // Блокируем остальные действия в help
+    return;
     }
 
-    // R — рестарт теста
     if (['r','R','к','К'].includes(ev.key)) {
       editor.testLevel();
       return;
     }
 
-    // Движение игрока
     if (state === 'playing' && DIRMAP[ev.key]) {
       ev.preventDefault();
       keys[ev.key] = true;
       lastDirKey = ev.key;
     }
-    return; // Блокируем все остальные хоткеи
+    return;
   }
 
   // Остальные контексты (меню, игра) идут НИЖЕ
@@ -1716,7 +1650,6 @@ function toggleSoundUI() {
     const btn = document.getElementById('btn-sound');
     if (btn) {
         btn.textContent = isEnabled ? '🔊 Звук' : '🔇 Выкл';
-        // Можно менять стиль, чтобы было понятно визуально
         btn.style.opacity = isEnabled ? '1' : '0.5';
     }
 }
@@ -1728,7 +1661,6 @@ const unlockAudio = () => {
     }
 };
 
-// Слушаем клики и нажатия клавиш
 document.addEventListener('click', unlockAudio, { once: true });
 document.addEventListener('keydown', unlockAudio, { once: true });
 </script>

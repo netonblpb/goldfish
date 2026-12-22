@@ -279,24 +279,19 @@ function updateButtonsAndDoors(world) {
             const wasActive = portal.isActive;
 
             if (portal.btnId === -1) {
-                portal.isActive = !portal.disabled;
+                // Кнопки нет — всегда по стартовому состоянию
+                portal.isActive = !!portal.wasActiveAtStart;
             } else {
                 const btn = world.buttons
                 ? world.buttons.find(b => Number(b.doorId) === Number(portal.btnId))
                 : null;
 
                 if (!btn) {
-                    portal.isActive = !portal.disabled;
+                    portal.isActive = !!portal.wasActiveAtStart;
                 } else {
                     const hasStoneOnButton = world.stones.some(s => s.x === btn.x && s.y === btn.y);
-
-                    if (hasStoneOnButton) {
-                        portal.isActive = true;
-                    } else if (wasActive) {
-                        portal.isActive = false;
-                    } else {
-                        portal.isActive = !portal.disabled;
-                    }
+                    // Камень на кнопке — вкл.; иначе — возврат к стартовому состоянию
+                    portal.isActive = hasStoneOnButton ? true : !!portal.wasActiveAtStart;
                 }
             }
 

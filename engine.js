@@ -350,25 +350,19 @@ function doTeleport(world, obj, fromPortal) {
         if (obj.moveT !== undefined) { obj.moveT = 1; }
         obj.tpLock = true;
     } else {
-        // Тупик — остаёмся, разворот сделаем после завершения шага
+        // Тупик — остаёмся
         if (obj.dir !== undefined) {
-            const dx = obj.portalEntryDx;
-            const dy = obj.portalEntryDy;
-            let idx = -1;
-
-            if (dx !== undefined && dy !== undefined) {
-                idx = DIRS.findIndex(d => d.x === -dx && d.y === -dy);
+            if (obj.portalEntryDx !== undefined && obj.portalEntryDy !== undefined) {
+                // Рыбка (или тот, кому ставим portalEntryDx/Dy) — разворот после шага
+                const dx = obj.portalEntryDx;
+                const dy = obj.portalEntryDy;
+                let idx = DIRS.findIndex(d => d.x === -dx && d.y === -dy);
+                if (idx === -1) idx = (obj.dir + 2) % 4;
+                obj.pendingTurnBack = idx;
+            } else {
+                // Краб (и все остальные) — разворот сразу
+                obj.dir = (obj.dir + 2) % 4;
             }
-            if (idx === -1) {
-                const backDx = Math.sign((obj.fromX ?? obj.x) - obj.x);
-                const backDy = Math.sign((obj.fromY ?? obj.y) - obj.y);
-                if (backDx !== 0 || backDy !== 0) {
-                    idx = DIRS.findIndex(d => d.x === backDx && d.y === backDy);
-                }
-            }
-            if (idx === -1) idx = (obj.dir + 2) % 4;
-
-            obj.pendingTurnBack = idx;
         }
         obj.tpLock = true;
     }
@@ -577,12 +571,24 @@ function finishEnemyMove(world, e, state) {
     const { x, y } = e.pending;
     e.pending = null;
     e.x = x; e.y = y;
-    if (isPlayerAt(world, x, y)) return 'dead';
-    if (tileAt(world, x, y) === '~') world.tiles[y][x] = '.';
-    if (collectJelly(world, x, y)) {
+    const portal = portalAt(world, e.x, e.y);
+    if (portal && portal.isActive && !e.tpLock) {
+        doTeleport(world, e, portal);
+
+        // Обновить угол спрайта после возможного разворота
+        const facing = (e.kind === 'patrol') ? CRAB_PATROL_FACING : CRAB_SPRITE_FACING;
+        const turnDir = (e.kind === 'patrol') ? +1 : (e.clawSide === 'right' ? +1 : -1);
+        setTargetAngle(e, e.dir, facing, turnDir);
+    } else {
+        e.tpLock = false;
+    }
+
+    if (isPlayerAt(world, e.x, e.y)) return 'dead';
+    if (tileAt(world, e.x, e.y) === '~') world.tiles[e.y][e.x] = '.';
+    if (collectJelly(world, e.x, e.y)) {
         if (!canStillReachGoal(world)) return 'lost_goal';
     }
-    const m = mineAt(world, x, y);
+    const m = mineAt(world, e.x, e.y);
     if (m) { explode(world, m, state); e.alive = false; }
     updateButtonsAndDoors(world);
     return state;

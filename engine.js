@@ -24,6 +24,9 @@ const JELLY_SCALE_MIN = 0.9;
 const JELLY_SCALE_MAX = 1.1;
 const MINE_TILT_MAX = 0.1;
 const MINE_WOBBLE_SPEED = 4.0;
+const TP_ANIM_DUR = 0.4;
+const TP_ANIM_TURNS = 2;
+const TP_ANIM_SPIN = TP_ANIM_TURNS * Math.PI * 2;
 
 // ============ ЦВЕТА ============
 const COLOR_FLOOR     = '#1a7a8a';
@@ -153,10 +156,10 @@ function parseLevel(levelDef) {
                 case 'x': t = '.'; mines.push({x, y, radius:0, exploded:false, pendingExplode:false}); break;
                 case 'X': t = '.'; mines.push({x, y, radius:1, exploded:false, pendingExplode:false}); break;
 
-                case 'O': stones.push({x, y, tpLock: false}); break;
+                case 'O': stones.push({x, y, tpLock: false, tpAnimPhase: null, tpAnimT: 0, tpAnimTarget: null}); break;
 
                 case '@':
-                    player = {x, y, dir:0, tpLock: false};
+                    player = {x, y, dir:0, tpLock: false, tpAnimPhase: null, tpAnimT: 0, tpAnimTarget: null};
                     t = '.';
                     break;
 
@@ -190,7 +193,10 @@ function parseLevel(levelDef) {
             clawSide: e.clawSide ?? null,
             alive: true,
             kind: e.kind,
-            tpLock: false
+            tpLock: false,
+            tpAnimPhase: null,
+            tpAnimT: 0,
+            tpAnimTarget: null
         });
     }
 
@@ -338,35 +344,71 @@ function doTeleport(world, obj, fromPortal) {
     const pair = world.portals.find(p => p.pairId === fromPortal.pairId && p !== fromPortal);
     if (!pair) return;
 
+    const isCrab = !!obj.kind;
+
     const occupied =
     world.stones.some(s => s.x === pair.x && s.y === pair.y) ||
-    world.enemies.some(e => e.alive && e.x === pair.x && e.y === pair.y) ||
-    (world.player && world.player !== obj && world.player.x === pair.x && world.player.y === pair.y);
+    world.enemies.some(e => e.alive && e.x === pair.x && e.y === pair.y && e !== obj) ||
+    (!isCrab && world.player && world.player !== obj && world.player.x === pair.x && world.player.y === pair.y);
 
     if (!occupied) {
-        obj.fromX = pair.x; obj.fromY = pair.y;
-        obj.x = pair.x; obj.y = pair.y;
-        if (obj.vx !== undefined) { obj.vx = pair.x; obj.vy = pair.y; }
-        if (obj.moveT !== undefined) { obj.moveT = 1; }
+        obj.tpAnimPhase = 'in';
+        obj.tpAnimT = 0;
+        obj.tpAnimTarget = { x: pair.x, y: pair.y };
+        obj.tpAnimReverse = false;
         obj.tpLock = true;
     } else {
-        // Тупик — остаёмся
-        if (obj.dir !== undefined) {
-            if (obj.portalEntryDx !== undefined && obj.portalEntryDy !== undefined) {
-                // Рыбка (или тот, кому ставим portalEntryDx/Dy) — разворот после шага
-                const dx = obj.portalEntryDx;
-                const dy = obj.portalEntryDy;
-                let idx = DIRS.findIndex(d => d.x === -dx && d.y === -dy);
-                if (idx === -1) idx = (obj.dir + 2) % 4;
-                obj.pendingTurnBack = idx;
-            } else {
-                // Краб (и все остальные) — разворот сразу
-                obj.dir = (obj.dir + 2) % 4;
-            }
-        }
+        obj.tpAnimPhase = 'in';
+        obj.tpAnimT = 0;
+        obj.tpAnimTarget = null;
+        obj.tpAnimReverse = true;
         obj.tpLock = true;
     }
+}
 
+function updateTpAnim(obj, dt, world) {
+    if (!obj.tpAnimPhase) return;
+
+    obj.tpAnimT += dt / TP_ANIM_DUR;
+
+    if (obj.tpAnimT >= 1) {
+        if (obj.tpAnimPhase === 'in') {
+            if (obj.tpAnimReverse) {
+                // Разворот на 180° и выброс из того же портала
+                if (obj.dir !== undefined) obj.dir = (obj.dir + 2) % 4;
+
+                // Визуальный разворот
+                if (world && obj === world.player) {
+                    setTargetAngle(obj, obj.dir, FISH_SPRITE_FACING, 0);
+                } else if (obj.kind) {
+                    const facing = (obj.kind === 'patrol') ? CRAB_PATROL_FACING : CRAB_SPRITE_FACING;
+                    const turnDir = (obj.kind === 'patrol') ? +1 : (obj.clawSide === 'right' ? +1 : -1);
+                    setTargetAngle(obj, obj.dir, facing, turnDir);
+                }
+
+                obj.tpAnimReverse = false;
+                obj.tpAnimPhase = 'out';
+                obj.tpAnimT = 0;
+            } else if (obj.tpAnimTarget) {
+                // Перенос в парный портал
+                obj.x = obj.tpAnimTarget.x;
+                obj.y = obj.tpAnimTarget.y;
+                obj.fromX = obj.x; obj.fromY = obj.y;
+                obj.vx = obj.x; obj.vy = obj.y;
+                obj.tpAnimPhase = 'out';
+                obj.tpAnimT = 0;
+            } else {
+                obj.tpAnimPhase = null;
+                obj.tpAnimT = 0;
+            }
+        } else {
+            // Фаза 'out' завершена
+            obj.tpAnimPhase = null;
+            obj.tpAnimT = 0;
+            obj.tpAnimTarget = null;
+            obj.tpAnimReverse = false;
+        }
+    }
 }
 
 function isFreeForStone(world, x, y) {
@@ -430,6 +472,7 @@ function tryMovePlayer(world, dx, dy, state) {
     if (state !== 'playing') return false;
 
     const p = world.player;
+    if (p.tpAnimPhase) return false;
     const nx = p.x + dx, ny = p.y + dy;
 
     const st = stoneAt(world, nx, ny);
@@ -527,10 +570,12 @@ function tryMovePlayer(world, dx, dy, state) {
 }
 
 function stepEnemy(world, e) {
+    if (e.tpAnimPhase) return false;
     if (e.kind === 'patrol') stepPatrol(world, e);
     else stepClaw(world, e);
 }
 function stepPatrol(world, e) {
+    if (e.tpAnimPhase) return false;
     const fwd = e.dir;
     const nx = e.x + DIRS[fwd].x, ny = e.y + DIRS[fwd].y;
     if (canEnemyEnter(world, nx, ny)) startEnemyMove(e, nx, ny);
@@ -541,6 +586,7 @@ function stepPatrol(world, e) {
     }
 }
 function stepClaw(world, e) {
+    if (e.tpAnimPhase) return false;
     const fwd      = e.dir;
     const clawDir  = (e.clawSide === 'right') ? turnCW(fwd)  : turnCCW(fwd);
     const otherDir = (e.clawSide === 'right') ? turnCCW(fwd) : turnCW(fwd);
@@ -561,21 +607,28 @@ function stepClaw(world, e) {
     }
     e.moveT = 1;
 }
+
 function startEnemyMove(e, x, y) {
     e.fromX = e.x; e.fromY = e.y;
     e.pending = { x, y };
     e.moveT = 0; e.moveDur = ENEMY_STEP_DUR;
 }
+
 function finishEnemyMove(world, e, state) {
     if (!e.pending) return state;
     const { x, y } = e.pending;
     e.pending = null;
     e.x = x; e.y = y;
+
     const portal = portalAt(world, e.x, e.y);
     if (portal && portal.isActive && !e.tpLock) {
         doTeleport(world, e, portal);
 
-        // Обновить угол спрайта после возможного разворота
+        // Если краб переносится на клетку игрока — убить сразу
+        if (e.tpAnimTarget && isPlayerAt(world, e.tpAnimTarget.x, e.tpAnimTarget.y)) {
+            return 'dead';
+        }
+
         const facing = (e.kind === 'patrol') ? CRAB_PATROL_FACING : CRAB_SPRITE_FACING;
         const turnDir = (e.kind === 'patrol') ? +1 : (e.clawSide === 'right' ? +1 : -1);
         setTargetAngle(e, e.dir, facing, turnDir);
@@ -664,15 +717,19 @@ function drawAgent(ctx, px, py, radius, color) {
     ctx.fillStyle = color;
     ctx.beginPath(); ctx.arc(px, py, radius, 0, Math.PI*2); ctx.fill();
 }
-function drawSprite(ctx, name, cellX, cellY, angle, fallbackColor, fallbackRadius, extraSpin) {
+function drawSprite(ctx, name, cellX, cellY, angle, fallbackColor, fallbackRadius, extraSpin, scale) {
     const img = SPRITES[name];
     const cx = cellX*TILE + TILE/2;
     const cy = cellY*TILE + TILE/2;
-    if (!img) { drawAgent(ctx, cx, cy, fallbackRadius, fallbackColor); return; }
+    const sc = (scale === undefined) ? 1 : scale;
+
+    if (!img) { drawAgent(ctx, cx, cy, fallbackRadius * sc, fallbackColor); return; }
+
     const a = (angle || 0) + (extraSpin || 0);
     ctx.save();
     ctx.translate(cx, cy);
     if (a) ctx.rotate(a);
+    if (sc !== 1) ctx.scale(sc, sc);
     ctx.drawImage(img, -TILE/2, -TILE/2, TILE, TILE);
     ctx.restore();
 }
@@ -882,6 +939,7 @@ function renderWorld(ctx, world, animTime, state) {
     for (const s of world.stones) {
         const vx = Math.round(s.vx);
         const vy = Math.round(s.vy);
+
         const onButton = world.buttons.some(b => b.x === vx && b.y === vy);
         const onPortal = world.portals
         ? world.portals.some(p => p.x === vx && p.y === vy && p.isActive)
@@ -891,34 +949,53 @@ function renderWorld(ctx, world, animTime, state) {
         if (onPortal && SPRITES['stoneOnPortal']) spr = 'stoneOnPortal';
         else if (onButton && SPRITES['stoneOnButton']) spr = 'stoneOnButton';
 
-        // 1. Вычисляем базовый псевдослучайный угол из координат клетки (0, 90, 180, 270)
         const baseAngleDeg = ((s.x * 7 + s.y * 13) % 4) * 90;
         const baseAngleRad = baseAngleDeg * Math.PI / 180;
-
-        // 2. Суммируем базовый угол и текущий угол вращения (спин)
         const finalAngle = baseAngleRad + (s.spinAngle || 0);
 
-        drawSprite(ctx, spr, s.vx, s.vy, finalAngle, COLOR_STONE_FB, TILE*0.4);
+        // Анимация телепорта
+        let scale = 1;
+        let extraSpin = 0;
+        if (s.tpAnimPhase) {
+            scale = (s.tpAnimPhase === 'in') ? (1 - s.tpAnimT) : s.tpAnimT;
+            extraSpin = s.tpAnimT * TP_ANIM_SPIN;
+        }
+
+        drawSprite(ctx, spr, s.vx, s.vy, finalAngle, COLOR_STONE_FB, TILE * 0.4, extraSpin, scale);
     }
 
     if (state !== 'dead') {
-        // Получаем имя нужного спрайта через нашу новую функцию
         const fishSprName = pickFishFrame(world.player, animTime);
+        const p = world.player;
 
-        // Рисуем его вместо старого 'player'
-        drawSprite(ctx, fishSprName, world.player.vx, world.player.vy, world.player.angle || 0, '#ffd24a', TILE*0.32);
+        let scale = 1;
+        let extraSpin = 0;
+        if (p.tpAnimPhase) {
+            scale = (p.tpAnimPhase === 'in') ? (1 - p.tpAnimT) : p.tpAnimT;
+            extraSpin = p.tpAnimT * TP_ANIM_SPIN;
+        }
+
+        drawSprite(ctx, fishSprName, p.vx, p.vy, p.angle || 0, '#ffd24a', TILE * 0.32, extraSpin, scale);
     }
 
     for (const e of world.enemies) {
         if (!e.alive) continue;
         const spr = pickCrabSprite(e);
 
-        // Базовый угол поворота (куда смотрит краб) + угол наклона корпуса
+        // Базовый угол поворота + угол наклона корпуса
         const baseAngle = e.angle || 0;
         const tiltAngle = getCrabTiltAngle(e, animTime);
         const finalAngle = baseAngle + tiltAngle;
 
-        drawSprite(ctx, spr, e.vx, e.vy, finalAngle, COLOR_CRAB_FB, TILE*0.32);
+        // Анимация телепорта
+        let scale = 1;
+        let extraSpin = 0;
+        if (e.tpAnimPhase) {
+            scale = (e.tpAnimPhase === 'in') ? (1 - e.tpAnimT) : e.tpAnimT;
+            extraSpin = e.tpAnimT * TP_ANIM_SPIN;
+        }
+
+        drawSprite(ctx, spr, e.vx, e.vy, finalAngle, COLOR_CRAB_FB, TILE * 0.32, extraSpin, scale);
     }
 
     for (const fx of world.effects) drawExplosion(ctx, fx);

@@ -164,7 +164,7 @@ const sceneManager = {
     if (EPISODES[0]?.levels?.length) sceneManager.loadMainLevel(0);
   },
 
-  startTutorial: () => {
+  openLegend: () => {
       state = 'help';
   },
 
@@ -244,7 +244,7 @@ function handleMenuClick(e) {
             mouseY >= btn.y && mouseY <= btn.y + btn.h) {
 
             if (btn.action === 'play') sceneManager.startGame();
-            else if (btn.action === 'help') sceneManager.startTutorial();
+            else if (btn.action === 'help') sceneManager.openLegend();
             else if (btn.action === 'editor') sceneManager.openEditor();
 
             break; // Нашли одну, выходим
@@ -1102,6 +1102,9 @@ function updateLogic(dt) {
 
   // === Анимация шага игрока ВСЕГДА, даже при won/dead ===
   const p = world.player;
+  updateTpAnim(p, dt, world);
+  if (world.enemies) world.enemies.forEach(e => updateTpAnim(e, dt));
+  if (world.stones) world.stones.forEach(s => updateTpAnim(s, dt));
   if (p.moveT < 1) {
     p.moveT = Math.min(1, p.moveT + dt / Math.max(0.0001, p.moveDur));
     if (p.moveT >= 1) {
@@ -1604,7 +1607,7 @@ document.addEventListener('keydown', ev => {
   // Остальные контексты (меню, игра) идут НИЖЕ
   if (state === 'menu') {
     if (ev.key === 'Enter') { ev.preventDefault(); sceneManager.startGame(); return; }
-    if (['t','T','е','Е'].includes(ev.key)) { sceneManager.startTutorial(); return; }
+    if (['t','T','е','Е'].includes(ev.key)) { sceneManager.openLegend(); return; }
     if (['e','E','у','У'].includes(ev.key)) { sceneManager.openEditor(); return; }
     return;
   }
